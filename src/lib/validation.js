@@ -21,7 +21,13 @@ const fechaDia = (nombre) =>
   z
     .string({ error: `${nombre} es obligatoria` })
     .regex(/^\d{4}-\d{2}-\d{2}$/, `${nombre} debe tener el formato AAAA-MM-DD`)
-    .refine((v) => !Number.isNaN(Date.parse(v)), `${nombre} no es una fecha válida`);
+    // Date.parse('2027-02-30') no da NaN (lo recorre al 2 de marzo): se compara contra la cadena original
+    .refine((v) => esDiaExistente(v), `${nombre} no es una fecha válida`);
+
+function esDiaExistente(valor) {
+  const fecha = new Date(`${valor}T00:00:00Z`);
+  return !Number.isNaN(fecha.getTime()) && fecha.toISOString().slice(0, 10) === valor;
+}
 
 const numeroControl = z
   .string()

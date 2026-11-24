@@ -166,75 +166,76 @@ Patrón: `schema.safeParse(datos)` → revisar `success` y el `message`/`path` d
 Usar `it.each` para las tablas de casos inválidos.
 
 ### 2.1 `registroSchema`
-- [ ] Registro válido con RFC y válido con CURP
-- [ ] Cada campo obligatorio vacío o solo con espacios (`nombre`, `apellidoP`, `apellidoM`) → "Falta …"
-- [ ] Campos de más de 100 caracteres → mensaje de máximo
-- [ ] `email` inválido; `email` con mayúsculas y espacios → se normaliza a minúsculas sin espacios
-- [ ] `tipoIdentificacion` distinto de `rfc`/`curp` → "Tipo de identificación no válido"
-- [ ] Tipo `rfc` sin RFC → error en `path: ['rfc']`; RFC mal formado → mensaje de formato
-- [ ] Tipo `curp` sin CURP → error en `path: ['curp']`; CURP mal formado → mensaje de formato
-- [ ] RFC en minúsculas → se acepta (se transforma a mayúsculas)
-- [ ] Contraseña de 5 → error; 6 → ok; 72 → ok; 73 → error
-- [ ] `numero_control` de 7, 8 y 9 dígitos; vacío → `null`
-- [ ] `rol` fuera de `ROLES` → "Rol no válido"
+- [x] Registro válido con RFC y válido con CURP
+- [x] Cada campo obligatorio vacío o solo con espacios (`nombre`, `apellidoP`, `apellidoM`) → "Falta …"
+- [x] Campos de más de 100 caracteres → mensaje de máximo
+- [x] `email` inválido; `email` con mayúsculas y espacios → se normaliza a minúsculas sin espacios
+- [x] `tipoIdentificacion` distinto de `rfc`/`curp` → "Tipo de identificación no válido"
+- [x] Tipo `rfc` sin RFC → error en `path: ['rfc']`; RFC mal formado → mensaje de formato
+- [x] Tipo `curp` sin CURP → error en `path: ['curp']`; CURP mal formado → mensaje de formato
+- [x] RFC en minúsculas → se acepta (se transforma a mayúsculas)
+- [x] Contraseña de 5 → error; 6 → ok; 72 → ok; 73 → error
+- [x] `numero_control` de 7, 8 y 9 dígitos; vacío → `null`
+- [x] `rol` fuera de `ROLES` → "Rol no válido"
 
 ### 2.2 `solicitudEmailSchema`
-- [ ] Correo válido / inválido / ausente
-- [ ] Correo de más de 254 caracteres
+- [x] Correo válido / inválido / ausente
+- [x] Correo de más de 254 caracteres
 
 ### 2.3 `actualizarPasswordSchema`
-- [ ] Contraseñas que coinciden → ok
-- [ ] No coinciden → "Las contraseñas no coinciden" en `path: ['confirmPassword']`
-- [ ] Token vacío → error
+- [x] Contraseñas que coinciden → ok
+- [x] No coinciden → "Las contraseñas no coinciden" en `path: ['confirmPassword']`
+- [x] Token vacío → error
 
 ### 2.4 `actualizarPerfilSchema`
-- [ ] `numeroControl` de 8 dígitos → ok; vacío → `null`; con letras → error
+- [x] `numeroControl` de 8 dígitos → ok; vacío → `null`; con letras → error
 
 ### 2.5 `bloqueoUsuarioSchema`
-- [ ] `bloqueada` ausente o no booleano → error
+- [x] `bloqueada` ausente o no booleano → error
 
 ### 2.6 `invitacionesSchema`
-- [ ] Lista vacía → "Debe proporcionar al menos un revisor"
-- [ ] 51 revisores → error de máximo
-- [ ] Revisor sin nombre o con correo inválido
+- [x] Lista vacía → "Debe proporcionar al menos un revisor"
+- [x] 51 revisores → error de máximo
+- [x] Revisor sin nombre o con correo inválido
 
 ### 2.7 `crearConvocatoriaSchema` y `actualizarConvocatoriaSchema`
-- [ ] Fechas válidas → ok
-- [ ] Formato distinto de `AAAA-MM-DD` (`10/05/2026`) → error de formato
-- [ ] Fecha imposible (`2026-02-30`, `2026-13-01`) → revisar qué hace `Date.parse` y fijar el comportamiento
-- [ ] Cierre anterior al inicio → error en `path: ['fecha_cierre']`
-- [ ] Cierre igual al inicio → ok
-- [ ] `actualizar…` sin `id` → error
+- [x] Fechas válidas → ok
+- [x] Formato distinto de `AAAA-MM-DD` (`10/05/2026`) → error de formato
+- [x] Mes o día fuera de rango (`2027-13-01`, `2027-02-32`) → error
+- [x] Día que no existe en el mes (`2027-02-30`, `2027-04-31`) → error
+- [x] Cierre anterior al inicio → error en `path: ['fecha_cierre']`
+- [x] Cierre igual al inicio → ok
+- [x] `actualizar…` sin `id` → error
 
 ### 2.8 `crearCriterioSchema`
-- [ ] `grupo` fuera de `DIFUSION`/`DIVULGACION` → error
-- [ ] `descripcion_puntaje` con 3 o 5 elementos → error; con 4 → ok
-- [ ] Una descripción vacía dentro del arreglo → error
+- [x] `grupo` fuera de `DIFUSION`/`DIVULGACION` → error
+- [x] `descripcion_puntaje` con 3 o 5 elementos → error; con 4 → ok
+- [x] Una descripción vacía dentro del arreglo → error
 
 ### 2.9 `datosTrabajoSchema`
-- [ ] Sin `coautores` → toma `[]` por defecto
-- [ ] 11 coautores → "No puede haber más de 10 coautores"
-- [ ] Coautor con correo inválido
-- [ ] `tipo` inválido
+- [x] Sin `coautores` → toma `[]` por defecto
+- [x] 11 coautores → "No puede haber más de 10 coautores"
+- [x] Coautor con correo inválido
+- [x] `tipo` inválido
 
 ### 2.10 `analisisIASchema`
-- [ ] `nvl_ia`/`nvl_plagio` en `-1`, `0`, `100`, `101`
-- [ ] Valor como string (`'50'`) → "debe ser un número"
+- [x] `nvl_ia`/`nvl_plagio` en `-1`, `0`, `100`, `101`
+- [x] Valor como string (`'50'`) → "debe ser un número"
 
 ### 2.11 `aceptarTrabajoSchema`
-- [ ] `presencial` ausente o no booleano → error
+- [x] `presencial` ausente o no booleano → error
 
 ### 2.12 `crearAsignacionesSchema`
-- [ ] Arreglo vacío → error
-- [ ] Revisores duplicados → "No se pueden asignar revisores duplicados"
-- [ ] 11 revisores → error de máximo
+- [x] Arreglo vacío → error
+- [x] Revisores duplicados → "No se pueden asignar revisores duplicados"
+- [x] 11 revisores → error de máximo
 
 ### 2.13 `evaluarAsignacionSchema`
-- [ ] Respuestas válidas (`10, 8, 6, 0`) → ok
-- [ ] Respuesta `7` → "Cada respuesta debe valer 10, 8, 6 o 0"
-- [ ] Respuesta como string (`'10'`) → error
-- [ ] Comentario vacío o solo espacios → error
-- [ ] Comentario de más de 5000 caracteres → error
+- [x] Respuestas válidas (`10, 8, 6, 0`) → ok
+- [x] Respuesta `7` → "Cada respuesta debe valer 10, 8, 6 o 0"
+- [x] Respuesta como string (`'10'`) → error
+- [x] Comentario vacío o solo espacios → error
+- [x] Comentario de más de 5000 caracteres → error
 
 ---
 
