@@ -243,49 +243,49 @@ Usar `it.each` para las tablas de casos inválidos.
 
 ### 3.1 `src/lib/actions.js`
 Archivo: `src/lib/actions.test.js`
-- [ ] `resultadoOk(message, extra)` → `{ ok: true, message, ...extra }`
-- [ ] `resultadoError(error)` → `{ ok: false, error }`
-- [ ] `validarDatos(schema, datos)` válido → `{ data }` con los datos transformados
-- [ ] `validarDatos` inválido → `{ error }` con el **primer** mensaje del esquema
-- [ ] `autorizarAccion(roles)` con `vi.mock('@/lib/auth-utils')`:
-  - [ ] sin sesión → "No autenticado"
-  - [ ] rol no incluido → "No autorizado"
-  - [ ] rol incluido → `{ session }`
-  - [ ] sin `roles` → cualquier usuario autenticado pasa
+- [x] `resultadoOk(message, extra)` → `{ ok: true, message, ...extra }`
+- [x] `resultadoError(error)` → `{ ok: false, error }`
+- [x] `validarDatos(schema, datos)` válido → `{ data }` con los datos transformados
+- [x] `validarDatos` inválido → `{ error }` con el **primer** mensaje del esquema
+- [x] `autorizarAccion(roles)` con `vi.mock('@/lib/auth-utils')`:
+  - [x] sin sesión → "No autenticado"
+  - [x] rol no incluido → "No autorizado"
+  - [x] rol incluido → `{ session }`
+  - [x] sin `roles` → cualquier usuario autenticado pasa
 
 ### 3.2 `src/lib/rate-limit.js`
 Archivo: `src/lib/rate-limit.test.js` (con `vi.mock('next/headers')` y `vi.useFakeTimers()`)
-- [ ] `consumir`: dentro del límite → `permitido: true`; al superarlo → `false`
-- [ ] `consumir`: `reintentarEn` devuelve los segundos restantes
-- [ ] `consumir`: al pasar la ventana (`vi.advanceTimersByTime`) el contador se reinicia
-- [ ] `excedido`: no cuenta un intento nuevo; `true` solo si se alcanzó el límite y la ventana sigue vigente
-- [ ] `reiniciar`: borra la clave
-- [ ] `ipDe`: `x-forwarded-for` con varias IPs → la primera; solo `x-real-ip`; sin cabeceras → `'desconocida'`; objeto plano y objeto `Headers`
-- [ ] `limitarPeticion`: devuelve `null` dentro del límite y una respuesta 429 con `Retry-After` al superarlo
-- [ ] Limpiar el store entre pruebas (`globalThis.__rateLimitStore.clear()` en `beforeEach`)
+- [x] `consumir`: dentro del límite → `permitido: true`; al superarlo → `false`
+- [x] `consumir`: `reintentarEn` devuelve los segundos restantes
+- [x] `consumir`: al pasar la ventana (`vi.advanceTimersByTime`) el contador se reinicia
+- [x] `excedido`: no cuenta un intento nuevo; `true` solo si se alcanzó el límite y la ventana sigue vigente
+- [x] `reiniciar`: borra la clave
+- [x] `ipDe`: `x-forwarded-for` con varias IPs → la primera; solo `x-real-ip`; sin cabeceras → `'desconocida'`; objeto plano y objeto `Headers`
+- [x] `limitarPeticion`: devuelve `null` dentro del límite y una respuesta 429 con `Retry-After` al superarlo
+- [x] Limpiar el store entre pruebas (`globalThis.__rateLimitStore.clear()` en `beforeEach`)
 
 ### 3.3 `src/lib/storage.js` → `esPdf(buffer)`
 Archivo: `src/lib/storage.test.js`
-- [ ] Buffer que empieza con `%PDF-` → `true`
-- [ ] Buffer de otro tipo (`PK…`, texto) → `false`
-- [ ] Buffer vacío o de menos de 5 bytes → `false`
+- [x] Buffer que empieza con `%PDF-` → `true`
+- [x] Buffer de otro tipo (`PK…`, texto) → `false`
+- [x] Buffer vacío o de menos de 5 bytes → `false`
 
 ### 3.4 `src/lib/archivos.js` → `leerPdf(archivo)`
 Archivo: `src/lib/archivos.test.js` (usar `new File([...], 'x.pdf')`, disponible en Node 24)
-- [ ] Valor que no es `File` → "No se proporcionó ningún archivo"
-- [ ] Extensión `.docx` → "Solo se permiten archivos PDF"
-- [ ] Extensión `.PDF` en mayúsculas → se acepta
-- [ ] Más de 10 MB → error de tamaño
-- [ ] `.pdf` cuyo contenido no es PDF → "El archivo no es un PDF válido"
-- [ ] PDF válido → `{ buffer }`
+- [x] Valor que no es `File` → "No se proporcionó ningún archivo"
+- [x] Extensión `.docx` → "Solo se permiten archivos PDF"
+- [x] Extensión `.PDF` en mayúsculas → se acepta
+- [x] Más de 10 MB → error de tamaño
+- [x] `.pdf` cuyo contenido no es PDF → "El archivo no es un PDF válido"
+- [x] PDF válido → `{ buffer }`
 
 ### 3.5 `src/utils/fechas.js`
 Archivo: `src/utils/fechas.test.js` (entradas siempre en ISO con `Z`)
-- [ ] `formatearDiaCalendario('2026-03-01T00:00:00Z')` → "1 de marzo de 2026" (usa UTC, no se recorre de día)
-- [ ] `formatearDiaInstitucion` con la misma fecha → "28 de febrero de 2026" (hora de México)
-- [ ] `formatearFechaHora` incluye hora y minutos en hora de México
-- [ ] `formatearDiaCorto` → formato corto de mes
-- [ ] `formatearDiaISO` → `'AAAA-MM-DD'`
+- [x] `formatearDiaCalendario('2026-03-01T00:00:00Z')` → "1 de marzo de 2026" (usa UTC, no se recorre de día)
+- [x] `formatearDiaInstitucion` con la misma fecha → "28 de febrero de 2026" (hora de México)
+- [x] `formatearFechaHora` incluye hora y minutos en hora de México
+- [x] `formatearDiaCorto` → formato corto de mes
+- [x] `formatearDiaISO` → `'AAAA-MM-DD'`
 
 > Nota: las cadenas exactas dependen del ICU de Node. Si cambian entre versiones, comparar con `toMatch(/marzo/)` en vez de la cadena completa.
 
