@@ -11,8 +11,10 @@ export function anioActualPrefijo() {
 
 export function calcularPromedio(asignaciones) {
   if (asignaciones.length === 0) return null;
-  const suma = asignaciones.reduce((total, asignacion) => total + asignacion.calificacion, 0);
-  return parseFloat((suma / asignaciones.length).toFixed(2));
+  const asignacionesValidas = asignaciones.filter((asignacion) => asignacion.calificacion !== null);
+  if (asignacionesValidas.length === 0) return null;
+  const suma = asignacionesValidas.reduce((total, asignacion) => total + asignacion.calificacion, 0);
+  return parseFloat((suma / asignacionesValidas.length).toFixed(2));
 }
 
 export function asignacionesPendientes(asignaciones) {
