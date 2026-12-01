@@ -4,7 +4,7 @@ import { formatearFechaHora } from '@/utils/fechas';
 import { basePath } from '@/utils/basePath.mjs';
 
 // Componente Card de Trabajo
-export default function CardWork({ trabajo, getReferenciaPagoPDF, onDelete, onEdit, ocupado = false }) {
+export default function CardWork({ trabajo, onReferenciaPago, onDelete, onEdit }) {
   const formatDate = formatearFechaHora;
 
   const getEstadoConfig = (estado) => {
@@ -219,9 +219,9 @@ export default function CardWork({ trabajo, getReferenciaPagoPDF, onDelete, onEd
         trabajo.estado === 'ACEPTADO' && (
           <div className="px-5 pb-5">
             <button
-              onClick={() => getReferenciaPagoPDF(trabajo.id)}
+              onClick={() => onReferenciaPago(trabajo)}
               className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 cursor-pointer disabled:bg-blue-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2"
-              disabled={estadoBotonRefPago() || ocupado}
+              disabled={estadoBotonRefPago()}
             >
               <Coins size={18} />
               Generar referencia de pago

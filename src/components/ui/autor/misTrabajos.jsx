@@ -1,6 +1,5 @@
 'use client';
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useCallback, useState } from 'react';
 import { FileText } from 'lucide-react';
 import CardWork from '@/components/ui/cards/cardWork';
 import CardInfo from '@/components/ui/cards/cardInfo';
@@ -9,41 +8,20 @@ import ModalConfirm from '@/components/ui/utils/modalConfirm';
 import { EditWork } from '@/components/ui/autor/editWork';
 import useAccion from '@/hooks/useAccion';
 import { actualizarTrabajo, eliminarTrabajo } from '@/actions/trabajos';
-import { basePath } from '@/utils/basePath.mjs';
+import ModalReferenciaPago from '@/components/ui/autor/modalReferenciaPago';
 
 export default function MisTrabajos({ trabajos }) {
-  const router = useRouter();
   const [filtroEstado, setFiltroEstado] = useState('TODOS');
   const [trabajoAEditar, setTrabajoAEditar] = useState(null);
   const [trabajoAEliminar, setTrabajoAEliminar] = useState(null);
-  const { ejecutar, pendiente, alerta } = useAccion();
+  const [trabajoReferencia, setTrabajoReferencia] = useState(null);
+  const { ejecutar, pendiente, alerta, mostrar } = useAccion();
 
-  const generarReferenciaPago = async (trabajoId) => {
-    await ejecutar(async () => {
-      const respuesta = await fetch(`${basePath}/api/user/ref-pay`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ trabajoid: trabajoId }),
-      });
-
-      if (!respuesta.ok) {
-        return { ok: false, error: 'Error al generar la referencia de pago.' };
-      }
-
-      const blob = await respuesta.blob();
-      const url = window.URL.createObjectURL(blob);
-      const enlace = document.createElement('a');
-      enlace.href = url;
-      enlace.download = `Referencia_Pago_CIIDICI_${new Date().getFullYear()}.pdf`;
-      document.body.appendChild(enlace);
-      enlace.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(enlace);
-
-      return { ok: true, message: 'Referencia de pago generada' };
-    });
-    router.refresh();
-  };
+  // useCallback: el modal la usa como dependencia de su efecto de descarga
+  const referenciaGenerada = useCallback(() => {
+    setTrabajoReferencia(null);
+    mostrar('success', 'Referencia de pago generada');
+  }, [mostrar]);
 
   const confirmarEliminacion = async () => {
     await ejecutar(() => eliminarTrabajo(trabajoAEliminar.id));
@@ -112,10 +90,9 @@ export default function MisTrabajos({ trabajos }) {
               <CardWork
                 key={trabajo.id}
                 trabajo={trabajo}
-                getReferenciaPagoPDF={generarReferenciaPago}
+                onReferenciaPago={setTrabajoReferencia}
                 onDelete={setTrabajoAEliminar}
                 onEdit={setTrabajoAEditar}
-                ocupado={pendiente}
               />
             ))}
           </div>
@@ -128,6 +105,15 @@ export default function MisTrabajos({ trabajos }) {
             onClose={() => setTrabajoAEditar(null)}
             onGuardar={guardarEdicion}
             pendiente={pendiente}
+          />
+        )}
+
+        {trabajoReferencia && (
+          <ModalReferenciaPago
+            key={trabajoReferencia.id}
+            trabajo={trabajoReferencia}
+            onClose={() => setTrabajoReferencia(null)}
+            onGenerada={referenciaGenerada}
           />
         )}
       </div>

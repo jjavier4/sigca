@@ -40,5 +40,5 @@ export default function useAccion() {
     [mostrar]
   );
 
-  return { ejecutar, pendiente, alerta };
+  return { ejecutar, pendiente, alerta, mostrar };
 }

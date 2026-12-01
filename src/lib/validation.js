@@ -221,3 +221,17 @@ export const evaluarAsignacionSchema = z.object({
     { error: 'Debes evaluar todos los criterios antes de enviar' }
   ),
 });
+
+// ── Referencia de pago ──────────────────────────────────────────────────────
+
+export const referenciaPagoSchema = z.object({
+  trabajoId: texto('El trabajo', 255),
+  requiereFactura: z.boolean(),
+  rfc: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .nullish()
+    .transform((v) => v || null)
+    .refine((v) => !v || RFC_REGEX.test(v), 'El RFC no tiene un formato válido. Debe tener 13 caracteres.'),
+});

@@ -2,15 +2,9 @@ import { NextResponse } from 'next/server';
 import { authorize } from '@/lib/auth-utils';
 import { openFileStream } from '@/lib/storage';
 import { prisma } from '@/lib/db';
+import { contentDisposition } from '@/lib/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-/** Content-Disposition con soporte para acentos y ñ (RFC 5987/6266) */
-function contentDisposition(filename, type = 'inline') {
-  const ascii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
-  const encoded = encodeURIComponent(filename);
-  return `${type}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
-}
 
 export async function GET(request, { params }) {
   const { session, error } = await authorize();

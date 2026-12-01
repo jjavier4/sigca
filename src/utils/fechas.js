@@ -16,6 +16,8 @@ export function formatearFechaHora(valor) {
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    // 24 horas: sin am/pm, que Node y los navegadores escriben distinto ("am" vs "a.m.") y rompía la hidratación
+    hourCycle: 'h23',
     timeZone: ZONA_INSTITUCION,
   });
 }

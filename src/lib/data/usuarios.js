@@ -33,3 +33,22 @@ export async function contarUsuariosPorRol() {
 
   return { ...conteos, total };
 }
+
+// Datos fiscales del dueño de un trabajo aceptado; null si el trabajo no es suyo o no está aceptado
+export async function getDatosFiscalesParaTrabajo(userId, trabajoId) {
+  const trabajo = await prisma.trabajos.findFirst({
+    where: { id: trabajoId, usuarioId: userId, estado: 'ACEPTADO', convocatoria: { activa: true } },
+    select: {
+      referencia_pago: true,
+      usuario: { select: { curp: true, rfc: true } },
+    },
+  });
+
+  if (!trabajo) return null;
+
+  return {
+    curp: trabajo.usuario.curp,
+    rfc: trabajo.usuario.rfc,
+    referenciaGenerada: Boolean(trabajo.referencia_pago),
+  };
+}

@@ -1,141 +1,59 @@
 import { NextResponse } from 'next/server';
 import { authorize } from '@/lib/auth-utils';
-import { generarReferenciaPagoPDF } from '@/lib/pdfGeneratorRef';
 import { prisma } from '@/lib/db';
+import { contentDisposition } from '@/lib/http';
+import { consultarReferencia, datosPdfReferencia } from '@/lib/referenciaPago';
+import { generarReferenciaPagoPDF } from '@/lib/pdfGeneratorRef';
+export const runtime = 'nodejs'; // puppeteer + fs
+export const dynamic = 'force-dynamic';
 
-export async function POST(request) {
+// Solo genera y sirve el PDF de la referencia ya guardada; la referencia se obtiene con la action generarReferenciaPago
+export async function GET(request) {
+  const { session, error } = await authorize();
+  if (error) return error;
+
   try {
-    const { session, error } = await authorize();
-    if (error) return error;
-
-    // La referencia se genera siempre para el usuario de la sesión
-    const userId = session.user.id;
-    const { trabajoid } = await request.json();
-    if (!trabajoid) {
-      return NextResponse.json(
-        { error: 'ID de trabajo requerido' },
-        { status: 400 }
-      );
+    const searchParams = new URL(request.url).searchParams;
+    const trabajoId = searchParams.get('trabajoId');
+    if (!trabajoId) {
+      return NextResponse.json({ error: 'Trabajo no encontrado' }, { status: 404 });
     }
 
-    // El trabajo debe ser del usuario y estar aceptado
     const trabajo = await prisma.trabajos.findFirst({
-      where: { id: trabajoid, usuarioId: userId, estado: 'ACEPTADO', convocatoria: { activa: true } },
-      select: { id: true }
-    });
-    if (!trabajo) {
-      return NextResponse.json(
-        { error: 'Trabajo no encontrado' },
-        { status: 404 }
-      );
-    }
-
-    const usuario = await prisma.usuarios.findUnique({
-      where: {
-        id: userId
-      },
+      where: { id: trabajoId, usuarioId: session.user.id, estado: 'ACEPTADO', convocatoria: { activa: true } },
       select: {
-        nombre: true,
-        apellidoP: true,
-        apellidoM: true,
-        curp: true,
-        rfc: true,
-        numero_control: true,
-      }
-    });
-
-    const nommbreCompleto = `${usuario.nombre} ${usuario.apellidoP} ${usuario.apellidoM}`
-    const identidficadorreferencia = usuario.curp ? usuario.curp : usuario.rfc
-    const numero_control = usuario.numero_control ? usuario.numero_control : 'N/A'
-    /*  Llamar al servicio web externo para obtener los datos de la referencia de pago 
-    const response = await fetch('urlwebservice', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
+        referencia_pago: true,
+        usuario: { select: { numero_control: true } },
       },
-      body: JSON.stringify({
-        nombre: nommbreCompleto,
-        numero_control: numero_control,
-        id: identidficadorreferencia
-      })
     });
 
-    if (!response.ok) {
-      return NextResponse.json(
-        { error: 'Error al obtener datos de referencia de pago' },
-        { status: 500 }
-      );
+    // 404 y no 403 para no revelar qué trabajos existen
+    if (!trabajo) {
+      return NextResponse.json({ error: 'Trabajo no encontrado' }, { status: 404 });
     }
-    const data = await response.json();
+    if (!trabajo.referencia_pago) {
+      return NextResponse.json({ error: 'Referencia de pago no generada' }, { status: 404 });
+    }
 
-    const { referencia, costo, costo_letras, fecha_vencimiento, fecha_emision } = data;
-    */
-
-    // Datos simulados para la referencia de pago (para propósitos de este ejemplo)
-    const referencia = '123456789012345677';
-    const costo = numero_control !== 'N/A' ? 500.00 : 1000.00;
-    const costo_letras = numero_control !== 'N/A' ? 'QUINIENTOS' : 'MIL';
-    const fecha_vencimiento = '30/12/2024';
-    const fecha_emision = '01/12/2024';
-
-    const trabajoActualizado = await prisma.trabajos.update({
-      where: {
-        id: trabajoid, 
-      },
-      data: {
-        referencia_pago: referencia,
-      },
-    });
-
-    // Determinar tipo de pago
-    const tipoPago = numero_control !== 'N/A'
-      ? 'Estudiante'
-      : 'Investigadores, profesores y público en general';
-
-    // Formatear monto con Intl.NumberFormat
-    const montoFormateado = new Intl.NumberFormat('es-MX', {
-      style: 'currency',
-      currency: 'MXN',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(costo);
-
-    // Construir cadena de pago
-    const pagoTexto = `${montoFormateado} (${costo_letras} PESOS 00/100 M.N.)`;
-
-    // Año actual
-    const anio = new Date().getFullYear();
-
-    // Datos para el PDF
-    const datosPDF = {
-      vigencia: fecha_vencimiento,
-      pagoInscripcion: tipoPago,
-      referencia,
-      pago: pagoTexto,
-      anio
-    };
-
-    // Generar PDF
+    const detalle = await consultarReferencia(trabajo.referencia_pago, trabajo.usuario);
+    const datosPDF = datosPdfReferencia(detalle, trabajo.usuario);
     const pdfBuffer = await generarReferenciaPagoPDF(datosPDF);
 
-    // Crear nombre del archivo
-    const nombreArchivo = `Referencia_Pago_CIIDICI_${anio}_${Date.now()}.pdf`;
+    const download = searchParams.get('download') === '1';
 
-    // Retornar PDF para descarga
-    return new NextResponse(pdfBuffer, {
+    return new Response(pdfBuffer, {
       status: 200,
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${nombreArchivo}"`,
-        'Content-Length': pdfBuffer.length.toString()
-      }
+        'Content-Length': String(pdfBuffer.length),
+        'Content-Disposition': contentDisposition(`Referencia_Pago_CIIDICI_${datosPDF.anio}.pdf`, download ? 'attachment' : 'inline'),
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, max-age=0, must-revalidate', // no cachear en proxies compartidos
+        'X-Frame-Options': 'SAMEORIGIN',                        // solo tu sitio puede embeberlo
+      },
     });
-
-  } catch (error) {
-    console.error('Error al generar referencia de pago:', error);
-    return NextResponse.json(
-      { error: 'Error al generar referencia de pago' },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error('[user/ref-pay]', err);
+    return NextResponse.json({ error: 'Error interno' }, { status: 500 });
   }
 }
