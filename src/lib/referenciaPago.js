@@ -1,14 +1,30 @@
 import 'server-only';
 
-// Integración con el web service de referencias de pago.
-// Mientras no exista el WS real, ambas funciones devuelven datos simulados (los mismos de antes).
+// Integración con el web service de referencias de pago (DEPICidiciWS).
+// URL base en WS_REFERENCIA_URL, p. ej. https://192.168.40.124:8181/DEPICidiciWS/rest/ReferenceCidici
 
-function datosSolicitante(usuario, requiereFactura) {
+// El WS recibe solo la inicial del tipo de usuario
+const inicialTipoUsuario = { externo: 'E', alumno: 'A', profesor: 'P' };
+
+const tiempoEsperaWs = 15000;
+
+/**
+ * Parámetros que espera el WS:
+ * - idUsuario: RFC si requiere factura; si no, CURP (o RFC si se registró sin CURP)
+ * - idInterno: externo → 0, alumno → numero_control, profesor → numero_profesor
+ * - tipoUsuario: E, A o P
+ */
+export function parametrosReferencia(usuario, { requiereFactura, tipoUsuario }) {
+  const idInterno = {
+    externo: '0',
+    alumno: usuario.numero_control,
+    profesor: usuario.numero_profesor,
+  }[tipoUsuario];
+
   return {
-    nombre: `${usuario.nombre} ${usuario.apellidoP} ${usuario.apellidoM}`,
-    numeroControl: usuario.numero_control ?? 'N/A',
-    // Con factura se identifica por RFC; si no, se mantiene la regla anterior (CURP y si no hay, RFC)
-    identificador: requiereFactura ? usuario.rfc : (usuario.curp ?? usuario.rfc),
+    idUsuario: requiereFactura ? usuario.rfc : (usuario.curp ?? usuario.rfc),
+    idInterno,
+    tipoUsuario: inicialTipoUsuario[tipoUsuario],
   };
 }
 
@@ -17,27 +33,33 @@ function datosSolicitante(usuario, requiereFactura) {
  * (pudo extraviar el archivo o vencerse la fecha).
  * @returns {Promise<{ referencia: string }>}
  */
-export async function solicitarReferencia(usuario, { requiereFactura = false } = {}) {
-  const solicitante = datosSolicitante(usuario, requiereFactura);
+export async function solicitarReferencia(usuario, opciones) {
+  const parametros = parametrosReferencia(usuario, opciones);
+  if (!parametros.idUsuario || !parametros.idInterno || !parametros.tipoUsuario) {
+    throw new Error('Faltan datos para solicitar la referencia');
+  }
 
-  /* Llamada real al WS:
-  const response = await fetch(process.env.WS_REFERENCIA_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      nombre: solicitante.nombre,
-      numero_control: solicitante.numeroControl,
-      id: solicitante.identificador,
-      factura: requiereFactura,
-    }),
+  const urlBase = process.env.WS_REFERENCIA_URL;
+  if (!urlBase) {
+    if (process.env.NODE_ENV === 'production') throw new Error('Falta WS_REFERENCIA_URL');
+    // En desarrollo, sin acceso a la red del WS, se mantiene la referencia simulada
+    console.warn('[referenciaPago] WS_REFERENCIA_URL no definida, se usa una referencia simulada', parametros);
+    return { referencia: '123456789012345677' };
+  }
+
+  const url = new URL(urlBase);
+  url.search = new URLSearchParams(parametros).toString();
+
+  const response = await fetch(url, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(tiempoEsperaWs),
   });
   if (!response.ok) throw new Error(`WS referencia respondió ${response.status}`);
-  const { referencia } = await response.json();
-  return { referencia };
-  */
 
-  void solicitante;
-  return { referencia: '123456789012345677' };
+  // TODO: confirmar el formato de la respuesta del WS; se asume JSON con el campo "referencia"
+  const data = await response.json();
+  if (!data?.referencia) throw new Error('El WS no devolvió una referencia');
+  return { referencia: String(data.referencia) };
 }
 
 /**

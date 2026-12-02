@@ -1,17 +1,34 @@
 'use client';
 import React, { useActionState, useEffect, useState } from 'react';
-import { Coins, X, AlertCircle, Loader2, FileText, IdCard } from 'lucide-react';
+import { Coins, X, AlertCircle, Loader2, FileText, IdCard, Hash } from 'lucide-react';
 import FormLabelInput from '@/components/ui/form/FormLabelInput';
 import { obtenerDatosFiscales, generarReferenciaPago } from '@/actions/referenciaPago';
 import { basePath } from '@/utils/basePath.mjs';
 
 const rfcPattern = '[A-ZÑ&]{4}[0-9]{6}[A-Z0-9]{3}';
+const numeroControlPattern = '[0-9]{8}';
+const numeroProfesorPattern = '[A-Z0-9]{1,20}';
+
+const opcionesTipoUsuario = [
+  { valor: 'externo', etiqueta: 'Externo' },
+  { valor: 'alumno', etiqueta: 'Alumno' },
+  { valor: 'profesor', etiqueta: 'Profesor' },
+];
+
+// Mensaje propio del navegador cuando el campo no coincide con su pattern; el servidor vuelve a validar con zod
+const mensajeInvalido = (mensaje) => ({
+  onInvalid: (e) => e.target.setCustomValidity(mensaje),
+  onInput: (e) => e.target.setCustomValidity(''),
+});
 
 export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
   const [datos, setDatos] = useState(null);
   const [errorCarga, setErrorCarga] = useState('');
   const [requiereFactura, setRequiereFactura] = useState(false);
   const [rfc, setRfc] = useState('');
+  const [tipoUsuario, setTipoUsuario] = useState('');
+  const [numeroControl, setNumeroControl] = useState('');
+  const [numeroProfesor, setNumeroProfesor] = useState('');
   const [resultado, formAction, pendiente] = useActionState(generarReferenciaPago, null);
 
   // Los datos fiscales se piden solo al abrir el modal, no al renderizar las cards
@@ -44,6 +61,12 @@ export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
 
   const cargando = !datos && !errorCarga;
   const pedirRfc = Boolean(datos) && requiereFactura && !datos.rfc;
+  const pedirNumeroControl = Boolean(datos) && tipoUsuario === 'alumno' && !datos.numeroControl;
+  const pedirNumeroProfesor = Boolean(datos) && tipoUsuario === 'profesor' && !datos.numeroProfesor;
+  const numeroRegistrado = {
+    alumno: datos?.numeroControl && `Número de control registrado: ${datos.numeroControl}`,
+    profesor: datos?.numeroProfesor && `Número de profesor registrado: ${datos.numeroProfesor}`,
+  }[tipoUsuario];
 
   const cerrar = () => {
     if (!pendiente) onClose();
@@ -64,11 +87,11 @@ export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
         {/* Header */}
         <div className="bg-blue-900 px-6 py-4 sticky top-0 z-10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="shrink-0 p-2 rounded-lg bg-white/10 text-blue-200">
+            <div className="shrink-0 p-2 rounded-lg text-white">
               <Coins size={18} />
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-blue-200">
+              <p className="text-sm font-semibold tracking-wider text-blue-200">
                 Referencia de pago
               </p>
               <h2 className="text-white font-semibold leading-snug truncate" title={trabajo.titulo}>
@@ -114,7 +137,7 @@ export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
               )}
 
               <section>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
+                <p className="text-sm font-semibold tracking-wider text-gray-500 mb-1.5">
                   Datos fiscales registrados
                 </p>
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -128,6 +151,77 @@ export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
                   </div>
                 </dl>
               </section>
+
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold tracking-wider text-gray-500 mb-1.5">
+                  Tipo de usuario
+                </legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {opcionesTipoUsuario.map(({ valor, etiqueta }) => (
+                    <label
+                      key={valor}
+                      className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm cursor-pointer transition-colors ${
+                        tipoUsuario === valor
+                          ? 'border-blue-600 bg-blue-50 text-blue-800 font-semibold'
+                          : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="tipoUsuario"
+                        value={valor}
+                        required
+                        checked={tipoUsuario === valor}
+                        onChange={(e) => setTipoUsuario(e.target.value)}
+                        className="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      {etiqueta}
+                    </label>
+                  ))}
+                </div>
+                {numeroRegistrado && <p className="text-xs text-gray-500">{numeroRegistrado}</p>}
+              </fieldset>
+
+              {pedirNumeroControl && (
+                <div className="space-y-2">
+                  <FormLabelInput
+                    title="Número de control"
+                    type="text"
+                    name="numeroControl"
+                    required
+                    inputMode="numeric"
+                    maxLength="8"
+                    pattern={numeroControlPattern}
+                    {...mensajeInvalido('El número de control debe tener 8 dígitos')}
+                    value={numeroControl}
+                    change={(e) => setNumeroControl(e.target.value.replace(/\D/g, ''))}
+                    placeholder="20280807"
+                  >
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                  </FormLabelInput>
+                  <p className="text-xs text-gray-500">Se guardará en tu perfil.</p>
+                </div>
+              )}
+
+              {pedirNumeroProfesor && (
+                <div className="space-y-2">
+                  <FormLabelInput
+                    title="Número de profesor"
+                    type="text"
+                    name="numeroProfesor"
+                    required
+                    maxLength="20"
+                    pattern={numeroProfesorPattern}
+                    {...mensajeInvalido('El número de profesor solo admite letras y números (máximo 20)')}
+                    value={numeroProfesor}
+                    change={(e) => setNumeroProfesor(e.target.value.toUpperCase())}
+                    placeholder="Número de profesor"
+                  >
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                  </FormLabelInput>
+                  <p className="text-xs text-gray-500">Se guardará en tu perfil.</p>
+                </div>
+              )}
 
               <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
                 <input
@@ -149,9 +243,7 @@ export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
                     required
                     maxLength="13"
                     pattern={rfcPattern}
-                    // Mensaje del navegador si no coincide con el patrón; el servidor vuelve a validar con zod
-                    onInvalid={(e) => e.target.setCustomValidity('El RFC debe tener 13 caracteres. Ejemplo: PAJA850101XXX')}
-                    onInput={(e) => e.target.setCustomValidity('')}
+                    {...mensajeInvalido('El RFC debe tener 13 caracteres. Ejemplo: PAJA850101XXX')}
                     value={rfc}
                     change={(e) => setRfc(e.target.value.toUpperCase())}
                     placeholder="PAJA850101XXX"

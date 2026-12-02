@@ -105,6 +105,7 @@ model Usuarios {
   rfc            String?        @unique @db.VarChar(255)
   curp           String?        @unique @db.VarChar(255)
   numero_control String?        @unique @db.VarChar(255)
+  numero_profesor String?       @unique @db.VarChar(255)
   nombre         String         @db.VarChar(255)
   apellidoP      String         @db.VarChar(255)
   apellidoM      String         @db.VarChar(255)

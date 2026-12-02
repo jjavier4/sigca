@@ -224,9 +224,21 @@ export const evaluarAsignacionSchema = z.object({
 
 // ── Referencia de pago ──────────────────────────────────────────────────────
 
+export const tiposUsuario = ['externo', 'alumno', 'profesor'];
+
+const numeroProfesor = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .nullish()
+  .refine((v) => !v || /^[A-Z0-9]{1,20}$/.test(v), 'El número de profesor solo admite letras y números (máximo 20)');
+
 export const referenciaPagoSchema = z.object({
   trabajoId: texto('El trabajo', 255),
   requiereFactura: z.boolean(),
+  tipoUsuario: z.enum(tiposUsuario, { error: 'Selecciona el tipo de usuario' }),
+  numeroControl: numeroControl.transform((v) => v || null),
+  numeroProfesor: numeroProfesor.transform((v) => v || null),
   rfc: z
     .string()
     .trim()

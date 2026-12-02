@@ -53,6 +53,7 @@ CREATE TABLE "Usuarios" (
   "rfc"             VARCHAR(255) UNIQUE,
   "curp"            VARCHAR(255) UNIQUE,
   "numero_control"  VARCHAR(255) UNIQUE,
+  "numero_profesor" VARCHAR(255) UNIQUE,
   "nombre"          VARCHAR(255) NOT NULL,
   "apellidoP"       VARCHAR(255) NOT NULL,
   "apellidoM"       VARCHAR(255) NOT NULL,

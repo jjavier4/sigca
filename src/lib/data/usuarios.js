@@ -40,7 +40,7 @@ export async function getDatosFiscalesParaTrabajo(userId, trabajoId) {
     where: { id: trabajoId, usuarioId: userId, estado: 'ACEPTADO', convocatoria: { activa: true } },
     select: {
       referencia_pago: true,
-      usuario: { select: { curp: true, rfc: true } },
+      usuario: { select: { curp: true, rfc: true, numero_control: true, numero_profesor: true } },
     },
   });
 
@@ -49,6 +49,8 @@ export async function getDatosFiscalesParaTrabajo(userId, trabajoId) {
   return {
     curp: trabajo.usuario.curp,
     rfc: trabajo.usuario.rfc,
+    numeroControl: trabajo.usuario.numero_control,
+    numeroProfesor: trabajo.usuario.numero_profesor,
     referenciaGenerada: Boolean(trabajo.referencia_pago),
   };
 }

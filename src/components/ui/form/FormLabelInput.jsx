@@ -3,7 +3,7 @@ import React from 'react'
 export default function FormLabelInput({ title, children, type,required, value, change, placeholder,...rest  }) {
     return (
         <div>
-            <label className="block text-sm font-medium text-black mb-2">
+            <label className="block text-sm font-semibold text-gray-500  mb-2">
                 {title}
             </label>
 

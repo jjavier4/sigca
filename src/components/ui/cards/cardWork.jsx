@@ -69,11 +69,11 @@ export default function CardWork({ trabajo, onReferenciaPago, onDelete, onEdit }
       <div className="bg-gray-900 px-5 py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="shrink-0 p-2 rounded-lg bg-white/10 text-blue-300">
+            <div className="shrink-0 p-2 rounded-lg  text-white">
               <FileText size={18} />
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-gray-400">
+              <p className="text-sm font-semibold tracking-wider text-gray-400">
                 Trabajo
               </p>
               <h2
@@ -130,7 +130,7 @@ export default function CardWork({ trabajo, onReferenciaPago, onDelete, onEdit }
       <div className="flex-1 flex flex-col p-5 gap-5">
         {/* Convocatoria */}
         <section>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
+          <p className="text-sm font-semibold tracking-wider text-gray-500 mb-1.5">
             Convocatoria asociada
           </p>
           <div className=" bg-gray-50 rounded-lg px-3 py-2">
@@ -144,7 +144,7 @@ export default function CardWork({ trabajo, onReferenciaPago, onDelete, onEdit }
         <section>
           <div className="flex items-center gap-2 mb-1.5">
             <Users size={14} className="text-gray-500" />
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+            <p className="text-sm font-semibold  tracking-wider text-gray-500">
               {trabajo.coautores.length > 0 ? 'Coautores registrados' : 'Coautores'}
             </p>
             {trabajo.coautores.length > 0 && (
@@ -194,22 +194,22 @@ export default function CardWork({ trabajo, onReferenciaPago, onDelete, onEdit }
         {/* Fechas */}
         <div className="mt-auto grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-gray-100">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-md bg-green-50">
+            <div className="p-1.5 rounded-md ">
               <Calendar className="text-green-600" size={16} />
             </div>
-            <div className="leading-tight">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-gray-500">Creado</p>
-              <p className="text-sm text-gray-800">{formatDate(trabajo.createdAt)}</p>
+            <div >
+              <p className="text-sm font-semibold text-gray-500">Creado</p>
+              <p className="text-xs text-gray-800">{formatDate(trabajo.createdAt)}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-md bg-orange-50">
+            <div className="p-1.5 rounded-md ">
               <Calendar className="text-orange-600" size={16} />
             </div>
-            <div className="leading-tight">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-gray-500">Actualizado</p>
-              <p className="text-sm text-gray-800">{formatDate(trabajo.updatedAt)}</p>
+            <div>
+              <p className="text-sm font-semibold text-gray-500">Actualizado</p>
+              <p className="text-xs text-gray-800">{formatDate(trabajo.updatedAt)}</p>
             </div>
           </div>
         </div>
