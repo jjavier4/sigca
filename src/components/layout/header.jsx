@@ -1,13 +1,36 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import { Home, LogIn, LogOut, Menu, X } from 'lucide-react';
 import MenuComponent from './menu';
 import Link from 'next/link';
 import { href } from '@/utils/route';
 import { basePath } from '@/utils/basePath.mjs';
-export default function Header({ usuario }) {
+export default function Header({ usuario: usuarioInicial }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  // El RootLayout no se vuelve a renderizar en navegaciones del cliente, así que el prop
+  // queda congelado. Se toma como valor inicial y se revalida la sesión en cada cambio de ruta.
+  const [usuario, setUsuario] = useState(usuarioInicial);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    setUsuario(usuarioInicial);
+  }, [usuarioInicial]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${basePath}/api/auth/session`, { cache: 'no-store', signal: controller.signal })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        const usuarioActual = data?.user ? { name: data.user.name, rol: data.user.rol } : null;
+        setUsuario(usuarioActual);
+        if (!usuarioActual) setIsSidebarOpen(false);
+      })
+      .catch(() => { /* petición cancelada o error de red: se conserva el estado actual */ });
+    return () => controller.abort();
+  }, [pathname]);
+
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
   return (
     <>
