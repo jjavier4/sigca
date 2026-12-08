@@ -69,7 +69,7 @@ CREATE TABLE "Usuarios" (
     CHECK ("rfc" ~ '^[A-ZÑ&]{4}[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])$'),
 
   CONSTRAINT chk_usuarios_homoclave
-    CHECK ("homoclave" IS NULL OR "homoclave" ~ '^[A-Z0-9]{2}[0-9A]$')
+    CHECK ("homoclave" IS NULL OR "homoclave" ~ '^[A-Z0-9]{3}$')
 );
 
 -- El RFC sin homoclave no es único (homónimos con la misma fecha de nacimiento)

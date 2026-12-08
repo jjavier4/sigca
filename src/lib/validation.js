@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PUNTAJES_RUBRICA } from './rubrica';
+import { normalizarRfc, rfcSinHomoclaveRegex, homoclaveRegex, esFechaRfcValida } from '@/utils/rfc';
 
 // ── Primitivos ──────────────────────────────────────────────────────────────
 
@@ -43,52 +44,45 @@ const porcentaje = (nombre) =>
 export const ROLES = ['AUTOR', 'REVISOR', 'COMITE', 'ADMIN'];
 export const GRUPOS_RUBRICA = ['DIFUSION', 'DIVULGACION'];
 
-const RFC_REGEX = /^[A-ZÑ&]{4}\d{6}[A-Z0-9]{3}$/;
-const CURP_REGEX = /^[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$/;
+// RFC sin homoclave (10 caracteres); se normaliza antes de validar
+const rfcSinHomoclave = z.preprocess(
+  normalizarRfc,
+  z
+    .string({ error: 'Debes proporcionar tu RFC' })
+    .min(1, 'Debes proporcionar tu RFC')
+    .regex(
+      rfcSinHomoclaveRegex,
+      'El RFC debe tener 10 caracteres: 4 letras y tu fecha de nacimiento (AAMMDD). Ejemplo: PAJA850101'
+    )
+    .refine(esFechaRfcValida, 'La fecha de nacimiento del RFC no es válida')
+);
+
+// Homoclave opcional; la action decide cuándo es obligatoria
+const homoclave = z.preprocess(
+  normalizarRfc,
+  z
+    .string()
+    .nullish()
+    .transform((v) => v || null)
+    .refine((v) => !v || homoclaveRegex.test(v), 'La homoclave debe tener 3 letras o números. Ejemplo: XY1')
+);
 
 // ── Usuarios ────────────────────────────────────────────────────────────────
 
-export const registroSchema = z
-  .object({
-    nombre: texto('El nombre'),
-    apellidoP: texto('El apellido paterno'),
-    apellidoM: texto('El apellido materno'),
-    email,
-    tipoIdentificacion: z.enum(['rfc', 'curp'], { error: 'Tipo de identificación no válido' }),
-    rfc: z.string().trim().toUpperCase().nullish(),
-    curp: z.string().trim().toUpperCase().nullish(),
-    // bcrypt solo considera los primeros 72 bytes
-    password: z
-      .string({ error: 'La contraseña es obligatoria' })
-      .min(6, 'La contraseña debe tener al menos 6 caracteres')
-      .max(72, 'La contraseña no puede superar 72 caracteres'),
-    numero_control: numeroControl.transform((v) => v || null),
-    rol: z.enum(ROLES, { error: 'Rol no válido' }).nullish(),
-    invitationToken: z.string().max(200).nullish(),
-  })
-  .superRefine((d, ctx) => {
-    if (d.tipoIdentificacion === 'rfc') {
-      if (!d.rfc) {
-        ctx.addIssue({ code: 'custom', message: 'Debes proporcionar tu RFC', path: ['rfc'] });
-      } else if (!RFC_REGEX.test(d.rfc)) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'El RFC proporcionado no tiene un formato válido. Debe tener 13 caracteres.',
-          path: ['rfc'],
-        });
-      }
-    } else if (d.tipoIdentificacion === 'curp') {
-      if (!d.curp) {
-        ctx.addIssue({ code: 'custom', message: 'Debes proporcionar tu CURP', path: ['curp'] });
-      } else if (!CURP_REGEX.test(d.curp)) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'El CURP proporcionado no tiene un formato válido. Debe tener 18 caracteres.',
-          path: ['curp'],
-        });
-      }
-    }
-  });
+export const registroSchema = z.object({
+  nombre: texto('El nombre'),
+  apellidoP: texto('El apellido paterno'),
+  apellidoM: texto('El apellido materno'),
+  email,
+  rfc: rfcSinHomoclave,
+  // bcrypt solo considera los primeros 72 bytes
+  password: z
+    .string({ error: 'La contraseña es obligatoria' })
+    .min(6, 'La contraseña debe tener al menos 6 caracteres')
+    .max(72, 'La contraseña no puede superar 72 caracteres'),
+  rol: z.enum(ROLES, { error: 'Rol no válido' }).nullish(),
+  invitationToken: z.string().max(200).nullish(),
+});
 
 // Solicitudes que solo reciben un correo (reset de contraseña, reenvío de verificación)
 export const solicitudEmailSchema = z.object({ email });
@@ -235,15 +229,9 @@ const numeroProfesor = z
 
 export const referenciaPagoSchema = z.object({
   trabajoId: texto('El trabajo', 255),
-  requiereFactura: z.boolean(),
   tipoUsuario: z.enum(tiposUsuario, { error: 'Selecciona el tipo de usuario' }),
   numeroControl: numeroControl.transform((v) => v || null),
   numeroProfesor: numeroProfesor.transform((v) => v || null),
-  rfc: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .nullish()
-    .transform((v) => v || null)
-    .refine((v) => !v || RFC_REGEX.test(v), 'El RFC no tiene un formato válido. Debe tener 13 caracteres.'),
+  // Solo para externos: se envía el RFC completo (rfc + homoclave)
+  homoclave,
 });
