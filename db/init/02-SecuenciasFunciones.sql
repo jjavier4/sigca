@@ -1,16 +1,16 @@
 -- Script para crear la secuencia de usuarios
 -- Este script debe ejecutarse en PostgreSQL después de crear las tablas
 
--- Crear la secuencia que va del 1 al 100
+-- Crear la secuencia que va del 1 al 999
 CREATE SEQUENCE IF NOT EXISTS usuario_sequence
   START WITH 1
   INCREMENT BY 1
   MINVALUE 1
-  MAXVALUE 100
+  MAXVALUE 999
   CYCLE;
 
 -- Función para generar el ID del usuario con formato: año-identificador-numero
--- El identificador puede ser RFC o CURP según lo que proporcione el usuario
+-- El identificador es el RFC sin homoclave (10 caracteres)
 CREATE OR REPLACE FUNCTION generar_usuario_id(identificador TEXT)
 RETURNS TEXT AS $$
 DECLARE
@@ -22,15 +22,14 @@ BEGIN
   -- Obtener el año actual
   anio_actual := EXTRACT(YEAR FROM CURRENT_DATE)::TEXT;
   
-  -- Limpiar el identificador (convertir a mayúsculas y quitar espacios)
-  identificador_limpio := UPPER(TRIM(identificador));
+  -- Limpiar el identificador: mayúsculas, sin espacios ni guiones (el guion separa las partes del ID)
+  identificador_limpio := UPPER(REGEXP_REPLACE(identificador, '[[:space:]-]', '', 'g'));
   
   -- Obtener el siguiente número de la secuencia y formatearlo con 3 dígitos
   numero_secuencia := LPAD(nextval('usuario_sequence')::TEXT, 3, '0');
   
   -- Construir el ID con formato: año-identificador-numero
-  -- Ejemplo con RFC: 2025-PAJA850101XXX-001
-  -- Ejemplo con CURP: 2025-PAJA850101HMCLRV09-001
+  -- Ejemplo: 2026-PAJA850101-001
   nuevo_id := anio_actual || '-' || identificador_limpio || '-' || numero_secuencia;
   
   RETURN nuevo_id;
@@ -146,11 +145,11 @@ $$ LANGUAGE plpgsql;
 -- COMENTARIOS DE DOCUMENTACIÓN
 -- ============================================
 
-COMMENT ON SEQUENCE usuario_sequence IS 'Secuencia para numeración de usuarios del 1 al 100';
+COMMENT ON SEQUENCE usuario_sequence IS 'Secuencia para numeración de usuarios del 1 al 999';
 COMMENT ON SEQUENCE convocatoria_sequence IS 'Secuencia para numeración de convocatorias del 1 al 999';
 COMMENT ON SEQUENCE asignacion_sequence IS 'Secuencia para numeración de asignaciones del 1 al 999';
 COMMENT ON SEQUENCE trabajo_sequence IS 'Secuencia para numeración de trabajos del 1 al 999';
-COMMENT ON FUNCTION generar_usuario_id(TEXT) IS 'Genera ID único: año-identificador-numero (ej: 2025-PAJA850101XXX-001)';
+COMMENT ON FUNCTION generar_usuario_id(TEXT) IS 'Genera ID único: año-RFC sin homoclave-numero (ej: 2026-PAJA850101-001)';
 COMMENT ON FUNCTION generar_convocatoria_id() IS 'Genera ID único: año-numero (ej: 2025-C-001)';
 COMMENT ON FUNCTION generar_asignacion_id() IS 'Genera ID único: año-numero (ej: 2025-A-001)';
 COMMENT ON FUNCTION generar_trabajo_id() IS 'Genera ID único: año-numero (ej: 2025-T-001)';
@@ -158,6 +157,8 @@ COMMENT ON FUNCTION generar_trabajo_id() IS 'Genera ID único: año-numero (ej: 
 
 
 COMMENT ON COLUMN "Convocatorias"."id" IS 'ID generado con formato: año-identificador-numero de secuencia, por ejemplo: 2024-C-001';
+COMMENT ON COLUMN "Usuarios"."rfc" IS 'RFC sin homoclave (10 caracteres). No es único: puede repetirse entre homónimos con la misma fecha de nacimiento';
+COMMENT ON COLUMN "Usuarios"."homoclave" IS 'Homoclave del RFC (3 caracteres). RFC completo = rfc || homoclave. Puede ser nula';
 COMMENT ON COLUMN "Usuarios"."numero_control" IS 'Número de control único del usuario, puede ser nulo si el usuario no es estudiante';
 COMMENT ON COLUMN "Usuarios"."activa" IS 'Indica si la cuenta del usuario está activa. Por defecto es FALSE, y se activa mediante un token de verificación enviado al correo electrónico del usuario.'; 
 COMMENT ON COLUMN "Trabajos"."archivo_url" IS 'URL del archivo subido para el trabajo';

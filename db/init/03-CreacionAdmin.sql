@@ -1,13 +1,12 @@
 INSERT INTO "Usuarios" (
-    "id", "email", "rfc", "curp", "numero_control",
+    "id", "email", "rfc", "numero_control",
     "nombre", "apellidoP", "apellidoM",
     "password", "rol", "activa"
 )
 VALUES (
-    generar_usuario_id('PAJA850101HMCLRV09'),    -- identificador = CURP
+    generar_usuario_id('PAJA850101'),    -- identificador = RFC sin homoclave
     'admin@example.com',
-    NULL,
-    'PAJA850101HMCLRV09',
+    'PAJA850101',
     NULL,
     'Admin',
     'Sistema',

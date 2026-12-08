@@ -102,8 +102,8 @@ model Trabajos {
 model Usuarios {
   id             String         @id @db.VarChar(255)
   email          String         @unique @db.VarChar(255)
-  rfc            String?        @unique @db.VarChar(255)
-  curp           String?        @unique @db.VarChar(255)
+  rfc            String         @db.VarChar(10)
+  homoclave      String?        @db.VarChar(3)
   numero_control String?        @unique @db.VarChar(255)
   numero_profesor String?       @unique @db.VarChar(255)
   nombre         String         @db.VarChar(255)
@@ -117,6 +117,8 @@ model Usuarios {
   updatedAt      DateTime       @default(now()) @db.Timestamptz(6)
   asignacionesComoRevisor   Asignaciones[]
   trabajos       Trabajos[]
+
+  @@index([rfc], map: "idx_usuarios_rfc")
 }
 
 enum EstadoTrabajo {

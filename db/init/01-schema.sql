@@ -50,8 +50,8 @@ $$ LANGUAGE plpgsql;
 CREATE TABLE "Usuarios" (
   "id"              VARCHAR(255) PRIMARY KEY,
   "email"           VARCHAR(255) NOT NULL UNIQUE,
-  "rfc"             VARCHAR(255) UNIQUE,
-  "curp"            VARCHAR(255) UNIQUE,
+  "rfc"             VARCHAR(10) NOT NULL,
+  "homoclave"       VARCHAR(3),
   "numero_control"  VARCHAR(255) UNIQUE,
   "numero_profesor" VARCHAR(255) UNIQUE,
   "nombre"          VARCHAR(255) NOT NULL,
@@ -62,8 +62,18 @@ CREATE TABLE "Usuarios" (
   "activa"          BOOLEAN NOT NULL DEFAULT FALSE,
   "bloqueada"          BOOLEAN NOT NULL DEFAULT FALSE,
   "createdAt"       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt"       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  "updatedAt"       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+  -- Red de seguridad: la validación completa (fecha real) se hace en la aplicación
+  CONSTRAINT chk_usuarios_rfc
+    CHECK ("rfc" ~ '^[A-ZÑ&]{4}[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])$'),
+
+  CONSTRAINT chk_usuarios_homoclave
+    CHECK ("homoclave" IS NULL OR "homoclave" ~ '^[A-Z0-9]{2}[0-9A]$')
 );
+
+-- El RFC sin homoclave no es único (homónimos con la misma fecha de nacimiento)
+CREATE INDEX idx_usuarios_rfc ON "Usuarios"("rfc");
 
 CREATE TRIGGER trg_usuarios_updated_at
 BEFORE UPDATE ON "Usuarios"
