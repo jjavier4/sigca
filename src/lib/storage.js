@@ -22,7 +22,8 @@ function safePath(userDirectoryPath , storedFilename) {
     return full;
 }
 
-const SEGMENTO_VALIDO = /^[A-Za-z0-9._-]+$/;
+// Ñ y & pueden venir en el RFC que forma parte del id del usuario
+const SEGMENTO_VALIDO = /^[A-Za-z0-9Ñ&._-]+$/;
 
 /** El userId y el nombre de archivo son un solo segmento de ruta, sin separadores ni "..". */
 function assertSegmento(valor) {
