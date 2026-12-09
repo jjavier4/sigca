@@ -8,22 +8,27 @@ const inicialTipoUsuario = { externo: 'E', alumno: 'A', profesor: 'P' };
 
 const tiempoEsperaWs = 15000;
 
+// El WS ya tiene los datos financieros de alumnos y profesores; a los externos los identifica por RFC
+function idUsuarioExterno(usuario, requiereFactura) {
+  if (!requiereFactura) return usuario.rfc;
+  return usuario.homoclave ? `${usuario.rfc}${usuario.homoclave}` : null;
+}
+
 /**
  * Parámetros que espera el WS:
- * - idUsuario: RFC si requiere factura; si no, CURP (o RFC si se registró sin CURP)
- * - idInterno: externo → 0, alumno → numero_control, profesor → numero_profesor
+ * - idUsuario: alumno → numero_control, profesor → numero_profesor,
+ *   externo → RFC completo (13) si requiere factura; si no, RFC sin homoclave (10)
  * - tipoUsuario: E, A o P
  */
 export function parametrosReferencia(usuario, { requiereFactura, tipoUsuario }) {
-  const idInterno = {
-    externo: '0',
+  const idUsuario = {
+    externo: idUsuarioExterno(usuario, requiereFactura),
     alumno: usuario.numero_control,
     profesor: usuario.numero_profesor,
   }[tipoUsuario];
 
   return {
-    idUsuario: requiereFactura ? usuario.rfc : (usuario.curp ?? usuario.rfc),
-    idInterno,
+    idUsuario,
     tipoUsuario: inicialTipoUsuario[tipoUsuario],
   };
 }
@@ -35,7 +40,7 @@ export function parametrosReferencia(usuario, { requiereFactura, tipoUsuario }) 
  */
 export async function solicitarReferencia(usuario, opciones) {
   const parametros = parametrosReferencia(usuario, opciones);
-  if (!parametros.idUsuario || !parametros.idInterno || !parametros.tipoUsuario) {
+  if (!parametros.idUsuario || !parametros.tipoUsuario) {
     throw new Error('Faltan datos para solicitar la referencia');
   }
 
@@ -43,7 +48,10 @@ export async function solicitarReferencia(usuario, opciones) {
   if (!urlBase) {
     if (process.env.NODE_ENV === 'production') throw new Error('Falta WS_REFERENCIA_URL');
     // En desarrollo, sin acceso a la red del WS, se mantiene la referencia simulada
-    console.warn('[referenciaPago] WS_REFERENCIA_URL no definida, se usa una referencia simulada', parametros);
+    // Sin idUsuario en el log: es un dato personal (RFC o número de control)
+    console.warn('[referenciaPago] WS_REFERENCIA_URL no definida, se usa una referencia simulada', {
+      tipoUsuario: parametros.tipoUsuario,
+    });
     return { referencia: '123456789012345677' };
   }
 

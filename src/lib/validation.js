@@ -35,6 +35,17 @@ const numeroControl = z
   .nullish()
   .refine((v) => !v || /^\d{8}$/.test(v), 'El número de control debe tener 8 dígitos');
 
+const numeroProfesor = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .nullish()
+  .refine((v) => !v || /^[A-Z0-9]{1,20}$/.test(v), 'El número de profesor solo admite letras y números (máximo 20)');
+
+// Vacío → null; ausente (undefined) se conserva para que Prisma no toque el campo
+const vacioANull = (v) => v || null;
+const conservarAusente = (v) => (v === undefined ? undefined : v || null);
+
 const porcentaje = (nombre) =>
   z
     .number({ error: `${nombre} debe ser un número` })
@@ -63,7 +74,6 @@ const homoclave = z.preprocess(
   z
     .string()
     .nullish()
-    .transform((v) => v || null)
     .refine((v) => !v || homoclaveRegex.test(v), 'La homoclave debe tener 3 letras o números. Ejemplo: XY1')
 );
 
@@ -101,8 +111,12 @@ export const actualizarPasswordSchema = z
     path: ['confirmPassword'],
   });
 
+// El autor consulta y corrige aquí los datos que capturó al pedir una referencia de pago.
+// Solo se actualizan los campos que envía el formulario.
 export const actualizarPerfilSchema = z.object({
-  numeroControl: numeroControl.transform((valor) => valor || null),
+  numeroControl: numeroControl.transform(conservarAusente),
+  numeroProfesor: numeroProfesor.transform(conservarAusente),
+  homoclave: homoclave.transform(conservarAusente),
 });
 
 export const bloqueoUsuarioSchema = z.object({
@@ -220,18 +234,12 @@ export const evaluarAsignacionSchema = z.object({
 
 export const tiposUsuario = ['externo', 'alumno', 'profesor'];
 
-const numeroProfesor = z
-  .string()
-  .trim()
-  .toUpperCase()
-  .nullish()
-  .refine((v) => !v || /^[A-Z0-9]{1,20}$/.test(v), 'El número de profesor solo admite letras y números (máximo 20)');
-
 export const referenciaPagoSchema = z.object({
   trabajoId: texto('El trabajo', 255),
   tipoUsuario: z.enum(tiposUsuario, { error: 'Selecciona el tipo de usuario' }),
-  numeroControl: numeroControl.transform((v) => v || null),
-  numeroProfesor: numeroProfesor.transform((v) => v || null),
-  // Solo para externos: se envía el RFC completo (rfc + homoclave)
-  homoclave,
+  numeroControl: numeroControl.transform(vacioANull),
+  numeroProfesor: numeroProfesor.transform(vacioANull),
+  // Solo cuentan para externos: con factura se envía el RFC completo (rfc + homoclave)
+  requiereFactura: z.boolean(),
+  homoclave: homoclave.transform(vacioANull),
 });

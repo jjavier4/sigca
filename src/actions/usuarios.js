@@ -29,7 +29,7 @@ export async function crearUsuario(datos) {
 
   revalidarUsuarios();
   return resultadoOk(
-    `Usuario ${usuario.id} creado. Se envió un correo de verificación a ${usuario.email}.`
+    `Usuario ${usuario.email} creado. Se envió un correo de verificación a esa dirección.`
   );
 }
 

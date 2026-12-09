@@ -11,15 +11,24 @@ export async function actualizarPerfil(datos) {
   const { data, error: errorDatos } = validarDatos(actualizarPerfilSchema, datos);
   if (errorDatos) return errorDatos;
 
+  // undefined = el formulario no envió el campo; Prisma lo deja sin cambios
+  const cambios = {
+    numero_control: data.numeroControl,
+    numero_profesor: data.numeroProfesor,
+    homoclave: data.homoclave,
+  };
+
   try {
     const { count } = await prisma.usuarios.updateMany({
       where: { id: session.user.id },
-      data: { numero_control: data.numeroControl },
+      data: cambios,
     });
 
     if (count === 0) return resultadoError('Usuario no encontrado');
   } catch (error) {
     if (error.code === 'P2002') {
+      const target = [].concat(error.meta?.target ?? []).join(',');
+      if (target.includes('numero_profesor')) return resultadoError('El número de profesor ya está registrado');
       return resultadoError('El número de control ya está registrado');
     }
     throw error;

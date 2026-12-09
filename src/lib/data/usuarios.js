@@ -4,7 +4,7 @@ import { prisma } from '@/lib/db';
 export async function getPerfil(userId) {
   return prisma.usuarios.findUnique({
     where: { id: userId },
-    select: { numero_control: true },
+    select: { rfc: true, homoclave: true, numero_control: true, numero_profesor: true },
   });
 }
 
@@ -40,15 +40,15 @@ export async function getDatosFiscalesParaTrabajo(userId, trabajoId) {
     where: { id: trabajoId, usuarioId: userId, estado: 'ACEPTADO', convocatoria: { activa: true } },
     select: {
       referencia_pago: true,
-      usuario: { select: { curp: true, rfc: true, numero_control: true, numero_profesor: true } },
+      usuario: { select: { rfc: true, homoclave: true, numero_control: true, numero_profesor: true } },
     },
   });
 
   if (!trabajo) return null;
 
   return {
-    curp: trabajo.usuario.curp,
     rfc: trabajo.usuario.rfc,
+    homoclave: trabajo.usuario.homoclave,
     numeroControl: trabajo.usuario.numero_control,
     numeroProfesor: trabajo.usuario.numero_profesor,
     referenciaGenerada: Boolean(trabajo.referencia_pago),

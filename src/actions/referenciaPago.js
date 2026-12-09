@@ -28,15 +28,17 @@ export async function generarReferenciaPago(_estadoPrevio, formData) {
 
   const { data, error: errorDatos } = validarDatos(referenciaPagoSchema, {
     trabajoId: formData.get('trabajoId'),
-    requiereFactura: formData.get('requiereFactura') === 'on',
     tipoUsuario: formData.get('tipoUsuario'),
-    rfc: formData.get('rfc'),
     numeroControl: formData.get('numeroControl'),
     numeroProfesor: formData.get('numeroProfesor'),
+    requiereFactura: formData.get('requiereFactura') === 'on',
+    homoclave: formData.get('homoclave'),
   });
   if (errorDatos) return errorDatos;
 
   const userId = session.user.id;
+  // La factura solo aplica a externos
+  const requiereFactura = data.tipoUsuario === 'externo' && data.requiereFactura;
 
   const trabajo = await prisma.trabajos.findFirst({
     where: { id: data.trabajoId, usuarioId: userId, estado: 'ACEPTADO', convocatoria: { activa: true } },
@@ -44,7 +46,7 @@ export async function generarReferenciaPago(_estadoPrevio, formData) {
       id: true,
       referencia_pago: true,
       usuario: {
-        select: { nombre: true, apellidoP: true, apellidoM: true, curp: true, rfc: true, numero_control: true, numero_profesor: true },
+        select: { rfc: true, homoclave: true, numero_control: true, numero_profesor: true },
       },
     },
   });
@@ -53,13 +55,9 @@ export async function generarReferenciaPago(_estadoPrevio, formData) {
   const usuario = trabajo.usuario;
 
   try {
-    // Los datos que falten (RFC para factura, número de control o de profesor) se piden y se guardan en el perfil
+    // Solo se guardan los datos que falten; los ya registrados se corrigen desde el perfil
     const faltantes = {};
 
-    if (data.requiereFactura && !usuario.rfc) {
-      if (!data.rfc) return resultadoError('Debes proporcionar tu RFC para la factura');
-      faltantes.rfc = data.rfc;
-    }
     if (data.tipoUsuario === 'alumno' && !usuario.numero_control) {
       if (!data.numeroControl) return resultadoError('Debes proporcionar tu número de control');
       faltantes.numero_control = data.numeroControl;
@@ -68,8 +66,9 @@ export async function generarReferenciaPago(_estadoPrevio, formData) {
       if (!data.numeroProfesor) return resultadoError('Debes proporcionar tu número de profesor');
       faltantes.numero_profesor = data.numeroProfesor;
     }
-    if (!data.requiereFactura && !usuario.curp && !usuario.rfc) {
-      return resultadoError('No tienes CURP ni RFC registrados');
+    if (requiereFactura && !usuario.homoclave) {
+      if (!data.homoclave) return resultadoError('Debes proporcionar tu homoclave para la factura');
+      faltantes.homoclave = data.homoclave;
     }
 
     if (Object.keys(faltantes).length > 0) {
@@ -84,7 +83,7 @@ export async function generarReferenciaPago(_estadoPrevio, formData) {
     }
 
     const { referencia } = await solicitarReferencia(usuario, {
-      requiereFactura: data.requiereFactura,
+      requiereFactura,
       tipoUsuario: data.tipoUsuario,
     });
 
@@ -96,7 +95,6 @@ export async function generarReferenciaPago(_estadoPrevio, formData) {
     if (error.code === 'P2002') {
       const target = error.meta?.target;
       const duplicado = (campo) => target?.includes?.(campo);
-      if (duplicado('rfc')) return resultadoError('El RFC ya está registrado');
       if (duplicado('numero_control')) return resultadoError('El número de control ya está registrado');
       if (duplicado('numero_profesor')) return resultadoError('El número de profesor ya está registrado');
       return resultadoError('La referencia ya está asignada a otro trabajo');

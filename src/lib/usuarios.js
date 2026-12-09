@@ -13,65 +13,50 @@ export function puedeAdministrar(rolActor, rolObjetivo) {
   return (ROLES_ASIGNABLES[rolActor] ?? []).includes(rolObjetivo);
 }
 
-async function buscarDuplicado({ email, tipoIdentificacion, rfc, curp, numero_control }) {
-  if (numero_control) {
-    const porNumeroControl = await prisma.usuarios.findUnique({ where: { numero_control } });
-    if (porNumeroControl) return 'El número de control ya está registrado';
-  }
+const mensajeEmailDuplicado = 'El correo electrónico ya está registrado';
 
-  const porEmail = await prisma.usuarios.findUnique({ where: { email } });
-  if (porEmail) return 'El correo electrónico ya está registrado';
+// El id (año-RFC-nnn) solo choca entre homónimos con el mismo RFC cuando la secuencia ya dio la vuelta
+const intentosGenerarId = 3;
 
-  if (tipoIdentificacion === 'rfc') {
-    const porRfc = await prisma.usuarios.findUnique({ where: { rfc } });
-    if (porRfc) return 'El RFC ya está registrado';
-  } else {
-    const porCurp = await prisma.usuarios.findUnique({ where: { curp } });
-    if (porCurp) return 'El CURP ya está registrado';
-  }
-
-  return null;
+function esEmailDuplicado(error) {
+  return [].concat(error.meta?.target ?? []).join(',').includes('email');
 }
 
+// El RFC sin homoclave puede repetirse entre homónimos: solo el correo debe ser único
 export async function registrarUsuario(datos, rolAsignado, { verificado = false } = {}) {
   const email = datos.email.toLowerCase();
-  const esRfc = datos.tipoIdentificacion === 'rfc';
-  const rfc = esRfc ? datos.rfc.toUpperCase() : null;
-  const curp = esRfc ? null : datos.curp.toUpperCase();
+  const rfc = datos.rfc;
 
-  const duplicado = await buscarDuplicado({
-    email,
-    tipoIdentificacion: datos.tipoIdentificacion,
-    rfc,
-    curp,
-    numero_control: datos.numero_control,
-  });
-  if (duplicado) return { error: duplicado };
+  const porEmail = await prisma.usuarios.findUnique({ where: { email }, select: { id: true } });
+  if (porEmail) return { error: mensajeEmailDuplicado };
 
-  const [{ id }] = await prisma.$queryRaw`SELECT generar_usuario_id(${esRfc ? rfc : curp}) as id`;
   const password = await bcrypt.hash(datos.password, 10);
 
-  try {
-    await prisma.usuarios.create({
-      data: {
-        id,
-        nombre: datos.nombre,
-        apellidoP: datos.apellidoP,
-        apellidoM: datos.apellidoM,
-        email,
-        password,
-        rol: rolAsignado,
-        activa: verificado,
-        numero_control: datos.numero_control,
-        rfc,
-        curp,
-      },
-    });
-  } catch (error) {
-    if (error.code === 'P2002') {
-      return { error: 'Ya existe un usuario con estos datos. Por favor, intenta nuevamente.' };
+  let id;
+  for (let intento = 1; ; intento++) {
+    [{ id }] = await prisma.$queryRaw`SELECT generar_usuario_id(${rfc}) as id`;
+    try {
+      await prisma.usuarios.create({
+        data: {
+          id,
+          nombre: datos.nombre,
+          apellidoP: datos.apellidoP,
+          apellidoM: datos.apellidoM,
+          email,
+          password,
+          rol: rolAsignado,
+          activa: verificado,
+          rfc,
+        },
+      });
+      break;
+    } catch (error) {
+      if (error.code !== 'P2002') throw error;
+      if (esEmailDuplicado(error)) return { error: mensajeEmailDuplicado };
+      if (intento >= intentosGenerarId) {
+        return { error: 'No se pudo completar el registro. Por favor, intenta nuevamente.' };
+      }
     }
-    throw error;
   }
 
   const nombreCompleto = `${datos.nombre} ${datos.apellidoP} ${datos.apellidoM}`;
