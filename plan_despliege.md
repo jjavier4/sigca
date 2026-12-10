@@ -274,6 +274,8 @@ EMAIL_FROM=SIGCA <cuenta@gmail.com>
 | `NEXTAUTH_URL` | Debe coincidir exactamente con la URL pública y empezar con `https://`. |
 | `NEXTAUTH_SECRET` | Se genera con `openssl rand -base64 32`. Si se cambia, se cierran todas las sesiones. |
 | `EMAIL_*` | Servidor SMTP con STARTTLS en el 587. Con Gmail se usa una contraseña de aplicación. |
+| `WS_REFERENCIA_URL` | WS de referencias de pago, sin parámetros: `https://192.168.40.112:8181/DEPIWSCidici/rest/ReferenceCidici`. Obligatoria en producción. Sin ella, en desarrollo se usa una respuesta simulada. El servidor debe estar en la red de la institución. |
+| `NODE_EXTRA_CA_CERTS` | Solo si el WS usa un certificado autofirmado o de una CA interna: ruta **dentro del contenedor** al `.pem` (montarlo como volumen de solo lectura). Si en el log aparece `certificado-no-confiable`, falta esta variable o el certificado no incluye la IP del WS. |
 
 `DATABASE_URL` y `UPLOAD_DIR` las fija el compose. `NEXT_PUBLIC_APP_URL` ya no existe.
 

@@ -4,7 +4,12 @@ import { prisma } from '@/lib/db';
 import { autorizarAccion, validarDatos, resultadoOk, resultadoError } from '@/lib/actions';
 import { getDatosFiscalesParaTrabajo } from '@/lib/data/usuarios';
 import { referenciaPagoSchema } from '@/lib/validation';
-import { solicitarReferencia, consultarReferencia } from '@/lib/referenciaPago';
+import {
+  solicitarReferencia,
+  consultarReferencia,
+  ErrorServicioReferencias,
+  mensajeServicioNoDisponible,
+} from '@/lib/referenciaPago';
 
 export async function obtenerDatosFiscales(trabajoId) {
   // El usuario sale siempre de la sesión; el cliente solo indica el trabajo
@@ -82,16 +87,22 @@ export async function generarReferenciaPago(_estadoPrevio, formData) {
       if (anterior.pagada) return resultadoError('Este trabajo ya está pagado');
     }
 
-    const { referencia } = await solicitarReferencia(usuario, {
+    const respuesta = await solicitarReferencia(usuario, {
       requiereFactura,
       tipoUsuario: data.tipoUsuario,
     });
+    // La validación completa de la respuesta llega en la fase de procesamiento
+    if (!respuesta.referencia) throw new ErrorServicioReferencias('sin-referencia');
 
     await prisma.trabajos.update({
       where: { id: trabajo.id },
-      data: { referencia_pago: referencia },
+      data: { referencia_pago: String(respuesta.referencia) },
     });
   } catch (error) {
+    if (error instanceof ErrorServicioReferencias) {
+      console.error('[generarReferenciaPago]', error.causa, error.detalle ?? '');
+      return resultadoError(mensajeServicioNoDisponible);
+    }
     if (error.code === 'P2002') {
       const target = error.meta?.target;
       const duplicado = (campo) => target?.includes?.(campo);
