@@ -3,21 +3,19 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Mail, Lock, User, FileText, CreditCard, Loader2, CheckCircle } from 'lucide-react';
+import { Mail, Lock, User, FileText, Loader2, CheckCircle } from 'lucide-react';
 import FormLabelInput from '@/components/ui/form/FormLabelInput';
 import Alert from '@/components/ui/utils/alert';
 import { registrarRevisor } from '@/actions/auth';
+import { normalizarRfc, esRfcSinHomoclaveValido, ayudaRfc, mensajeRfcInvalido } from '@/utils/rfc';
 
 const LOGIN_PATH = '/login';
-const RFC_REGEX = /^[A-ZÑ&]{4}\d{6}[A-Z0-9]{3}$/;
-const CURP_REGEX = /^[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$/;
 
 const INITIAL_STATE = {
   nombre: '',
   apellidoP: '',
   apellidoM: '',
   rfc: '',
-  curp: '',
   password: '',
   confirmPassword: '',
 };
@@ -26,24 +24,17 @@ const userIcon = <User className="absolute left-3 top-3 text-black" size={20} />
 const mailIcon = <Mail className="absolute left-3 top-3 text-black" size={20} />;
 const lockIcon = <Lock className="absolute left-3 top-3 text-black" size={20} />;
 const fileIcon = <FileText className="absolute left-3 top-3 text-black" size={20} />;
-const cardIcon = <CreditCard className="absolute left-3 top-3 text-black" size={20} />;
 
-function validar(form, tipoIdentificacion) {
+function validar(form) {
   if (form.password !== form.confirmPassword) return 'Las contraseñas no coinciden';
   if (form.password.length < 6) return 'La contraseña debe tener al menos 6 caracteres';
-  if (tipoIdentificacion === 'rfc' && !RFC_REGEX.test(form.rfc)) {
-    return 'El RFC no tiene un formato válido. Debe tener 13 caracteres. Ejemplo: PAJA850101XXX';
-  }
-  if (tipoIdentificacion === 'curp' && !CURP_REGEX.test(form.curp)) {
-    return 'El CURP no tiene un formato válido. Debe tener 18 caracteres. Ejemplo: PAJA850101HMCLRV09';
-  }
+  if (!esRfcSinHomoclaveValido(form.rfc)) return mensajeRfcInvalido;
   return null;
 }
 
 export default function RegisterRevisorForm({ token, email }) {
   const router = useRouter();
   const [form, setForm] = useState(INITIAL_STATE);
-  const [tipoIdentificacion, setTipoIdentificacion] = useState('rfc');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -63,13 +54,11 @@ export default function RegisterRevisorForm({ token, email }) {
   const update = (field, transform = (v) => v) => (e) =>
     setForm({ ...form, [field]: transform(e.target.value) });
 
-  const toUpper = (v) => v.toUpperCase();
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    const errorValidacion = validar(form, tipoIdentificacion);
+    const errorValidacion = validar(form);
     if (errorValidacion) {
       setError(errorValidacion);
       return;
@@ -82,9 +71,7 @@ export default function RegisterRevisorForm({ token, email }) {
         apellidoP: form.apellidoP.trim(),
         apellidoM: form.apellidoM.trim(),
         email,
-        tipoIdentificacion,
-        rfc: tipoIdentificacion === 'rfc' ? form.rfc : null,
-        curp: tipoIdentificacion === 'curp' ? form.curp : null,
+        rfc: normalizarRfc(form.rfc),
         password: form.password,
         invitationToken: token,
       });
@@ -113,29 +100,10 @@ export default function RegisterRevisorForm({ token, email }) {
         <FormLabelInput title="Apellido Materno" children={userIcon} type="text" value={form.apellidoM} change={update('apellidoM')} placeholder="García" required />
         <FormLabelInput title="Email" children={mailIcon} type="email" value={email} change={() => {}} disabled />
 
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-2">Tipo de Identificación</label>
-          <div className="flex gap-4 mb-3">
-            {['rfc', 'curp'].map((tipo) => (
-              <label key={tipo} className="flex items-center space-x-2 cursor-pointer">
-                <input
-                  type="radio"
-                  value={tipo}
-                  checked={tipoIdentificacion === tipo}
-                  onChange={(e) => setTipoIdentificacion(e.target.value)}
-                  className="w-4 h-4"
-                />
-                <span className="text-sm text-gray-700">{tipo.toUpperCase()}</span>
-              </label>
-            ))}
-          </div>
+        <div className="space-y-1">
+          <FormLabelInput title="RFC sin homoclave" children={fileIcon} type="text" value={form.rfc} change={update('rfc', normalizarRfc)} placeholder="PAJA850101" required maxLength="10" />
+          <p className="text-xs text-gray-500">{ayudaRfc}</p>
         </div>
-
-        {tipoIdentificacion === 'rfc' ? (
-          <FormLabelInput title="RFC" children={fileIcon} type="text" value={form.rfc} change={update('rfc', toUpper)} placeholder="PAJA850101XXX" required maxLength="13" />
-        ) : (
-          <FormLabelInput title="CURP" children={cardIcon} type="text" value={form.curp} change={update('curp', toUpper)} placeholder="PAJA850101HMCLRV09" required maxLength="18" />
-        )}
 
         <FormLabelInput title="Contraseña" children={lockIcon} type="password" value={form.password} change={update('password')} placeholder="••••••••" required />
         <FormLabelInput title="Confirmar Contraseña" children={lockIcon} type="password" value={form.confirmPassword} change={update('confirmPassword')} placeholder="••••••••" required />

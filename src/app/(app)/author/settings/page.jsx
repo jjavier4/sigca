@@ -9,5 +9,14 @@ export default async function PerfilPage() {
 
   if (!perfil) notFound();
 
-  return <FormPerfil numeroControlInicial={perfil.numero_control ?? ''} />;
+  return (
+    <FormPerfil
+      rfc={perfil.rfc}
+      datosIniciales={{
+        numeroControl: perfil.numero_control ?? '',
+        numeroProfesor: perfil.numero_profesor ?? '',
+        homoclave: perfil.homoclave ?? '',
+      }}
+    />
+  );
 }

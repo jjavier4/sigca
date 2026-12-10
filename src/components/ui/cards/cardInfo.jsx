@@ -4,7 +4,7 @@ export default function CardInfo({ title, stats, classN, onclick, select = false
     return (
         <button
             className={`bg-white rounded-lg shadow-sm p-4 hover:shadow-md cursor-pointer duration-300 
-            ${select ? 'border-4' : 'border-l-4'} 
+            ${select ? 'border-4' : 'border'} 
             ${classN}`}
             onClick={onclick}>
             <p className="text-gray-600 text-sm mb-1">{title}</p>

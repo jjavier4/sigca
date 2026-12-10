@@ -61,7 +61,7 @@ export default function GestionTrabajosCalificados({ trabajos, anio }) {
 
                 <CardInfo title="Total de Trabajos" stats={stats.total} classN="border-gray-400" onclick={() => setFiltroEstado('TODOS')} select={filtroEstado === 'TODOS'} />
                 <CardInfo title="Registrados" stats={stats.registrados} classN="border-blue-400" onclick={() => setFiltroEstado('REGISTRADO')} select={filtroEstado === 'REGISTRADO'} />
-                <CardInfo title="En Revisión" stats={stats.enRevision} classN="border-purple-400" onclick={() => setFiltroEstado('EN_REVISION')} select={filtroEstado === 'EN_REVISION'} />
+                <CardInfo title="En Revisión" stats={stats.enRevision} classN="border-blue-400" onclick={() => setFiltroEstado('EN_REVISION')} select={filtroEstado === 'EN_REVISION'} />
                 <CardInfo title="Aceptados" stats={stats.aceptados} classN="border-green-400" onclick={() => setFiltroEstado('ACEPTADO')} select={filtroEstado === 'ACEPTADO'} />
                 <CardInfo title="Rechazados" stats={stats.rechazados} classN="border-red-400" onclick={() => setFiltroEstado('RECHAZADO')} select={filtroEstado === 'RECHAZADO'} />
             </div>

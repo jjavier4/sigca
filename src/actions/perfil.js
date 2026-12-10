@@ -11,7 +11,7 @@ export async function actualizarPerfil(datos) {
   const { data, error: errorDatos } = validarDatos(actualizarPerfilSchema, datos);
   if (errorDatos) return errorDatos;
 
-  // undefined = el formulario no envió el campo; Prisma lo deja sin cambios
+  // undefined = campo vacío o no enviado; Prisma lo deja sin cambios (se conserva el último dato)
   const cambios = {
     numero_control: data.numeroControl,
     numero_profesor: data.numeroProfesor,

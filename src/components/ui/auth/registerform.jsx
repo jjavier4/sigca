@@ -1,27 +1,24 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Mail, Lock, User, FileText, CreditCard, Loader2 } from 'lucide-react';
+import { Mail, Lock, User, FileText, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import FormLabelInput from '@/components/ui/form/FormLabelInput';
 import Alert from '@/components/ui/utils/alert';
 import { registrarAutor } from '@/actions/auth';
+import { normalizarRfc, esRfcSinHomoclaveValido, ayudaRfc, mensajeRfcInvalido } from '@/utils/rfc';
 
 export default function Registerform() {
     const router = useRouter();
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
-    const [tipoIdentificacion, setTipoIdentificacion] = useState('rfc'); 
-    const [isAlumno, setIsAlumno] = useState(false);
     const [registerData, setRegisterData] = useState({
         nombre: '',
         apellidoP: '',
         apellidoM: '',
         email: '',
         rfc: '',
-        curp: '',
-        numero_control: '',
         password: '',
         confirmPassword: '',
     });
@@ -53,30 +50,12 @@ export default function Registerform() {
             return;
         }
 
-        if (tipoIdentificacion === 'rfc') {
-            const rfcRegex = /^[A-ZÑ&]{4}\d{6}[A-Z0-9]{3}$/;
-            if (!rfcRegex.test(registerData.rfc.toUpperCase())) {
-                setError('El RFC no tiene un formato válido. Debe tener 13 caracteres. Ejemplo: PAJA850101XXX');
-                setIsLoading(false);
-                return;
-            }
-        } else {
-            const curpRegex = /^[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$/;
-            if (!curpRegex.test(registerData.curp.toUpperCase())) {
-                setError('El CURP no tiene un formato válido. Debe tener 18 caracteres. Ejemplo: PAJA850101HMCLRV09');
-                setIsLoading(false);
-                return;
-            }
+        if (!esRfcSinHomoclaveValido(registerData.rfc)) {
+            setError(mensajeRfcInvalido);
+            setIsLoading(false);
+            return;
         }
 
-        if (isAlumno) {
-            const regex = /^\d{8}$/;
-            if (!regex.test(registerData.numero_control)) {
-                setError('Debes proporcionar tu Número de Control como alumno');
-                setIsLoading(false);
-                return;
-            }
-        }
         function capitalizarPrimeraLetra(str) {
             if (!str) return ""; // Manejar cadenas vacías o nulas
             return str.charAt(0).toUpperCase() + str.slice(1);
@@ -86,11 +65,8 @@ export default function Registerform() {
             apellidoP: capitalizarPrimeraLetra(registerData.apellidoP.trim()),
             apellidoM: capitalizarPrimeraLetra(registerData.apellidoM.trim()),
             email: registerData.email,
-            tipoIdentificacion: tipoIdentificacion,
-            rfc: tipoIdentificacion === 'rfc' ? registerData.rfc.toUpperCase() : null,
-            curp: tipoIdentificacion === 'curp' ? registerData.curp.toUpperCase() : null,
+            rfc: normalizarRfc(registerData.rfc),
             password: registerData.password,
-            numero_control: isAlumno ? registerData.numero_control : null
         }
         try {
             const resultado = await registrarAutor(dataRegister);
@@ -105,12 +81,9 @@ export default function Registerform() {
                 apellidoM: '',
                 email: '',
                 rfc: '',
-                curp: '',
                 password: '',
                 confirmPassword: '',
-                numero_control: '',
             });
-            setIsAlumno(false);
 
             setTimeout(() => {
                 setSuccess('');
@@ -171,90 +144,19 @@ export default function Registerform() {
                     required={true}
                 />
 
-                <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                        Tipo de Identificación
-                    </label>
-                    <div className="flex gap-4 mb-3">
-                        <label className="flex items-center space-x-2 cursor-pointer">
-                            <input
-                                type="radio"
-                                value="rfc"
-                                checked={tipoIdentificacion === 'rfc'}
-                                onChange={(e) => setTipoIdentificacion(e.target.value)}
-                                className="w-4 h-4 text-blue-600"
-                            />
-                            <span className="text-sm text-gray-700">RFC</span>
-                        </label>
-                        <label className="flex items-center space-x-2 cursor-pointer">
-                            <input
-                                type="radio"
-                                value="curp"
-                                checked={tipoIdentificacion === 'curp'}
-                                onChange={(e) => setTipoIdentificacion(e.target.value)}
-                                className="w-4 h-4 text-blue-600"
-                            />
-                            <span className="text-sm text-gray-700">CURP</span>
-                        </label>
-                    </div>
-                </div>
-
-                {tipoIdentificacion === 'rfc' ? (
+                <div className="space-y-1">
                     <FormLabelInput
-                        title="RFC"
+                        title="RFC sin homoclave"
                         children={<FileText className="absolute left-3 top-3 text-black" size={20} />}
                         type="text"
                         value={registerData.rfc}
-                        change={(e) => setRegisterData({ ...registerData, rfc: e.target.value.toUpperCase() })}
-                        placeholder="PAJA850101XXX"
+                        change={(e) => setRegisterData({ ...registerData, rfc: normalizarRfc(e.target.value) })}
+                        placeholder="PAJA850101"
                         required={true}
-                        maxLength="13"
+                        maxLength="10"
                     />
-                ) : (
-                    <FormLabelInput
-                        title="CURP"
-                        children={<CreditCard className="absolute left-3 top-3 text-black" size={20} />}
-                        type="text"
-                        value={registerData.curp}
-                        change={(e) => setRegisterData({ ...registerData, curp: e.target.value.toUpperCase() })}
-                        placeholder="PAJA850101HMCLRV09"
-                        required={true}
-                        maxLength="18"
-                    />
-                )}
-
-                <div className="mb-4">
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                        ¿Eres alumno?
-                    </label>
-                    <div className="flex gap-4">
-                        <label className="flex items-center space-x-2 cursor-pointer">
-                            <input
-                                type="checkbox"
-                                value="si"
-                                checked={isAlumno}
-                                onChange={() => setIsAlumno(!isAlumno)}
-                                className="w-4 h-4 text-blue-600"
-                            />
-                            <span className="text-sm text-gray-700">Sí</span>
-                        </label>
-                    </div>
+                    <p className="text-xs text-gray-500">{ayudaRfc}</p>
                 </div>
-
-                {
-                    isAlumno && (
-                        <FormLabelInput
-                            title="Número de Control"
-                            children={<CreditCard className="absolute left-3 top-3 text-black" size={20} />}
-                            type="text"
-                            value={registerData.numero_control}
-                            change={(e) => setRegisterData({ ...registerData, numero_control: e.target.value })}
-                            placeholder="12345678"
-                            required={true}
-                        />
-                    )
-                }
-
 
                 <FormLabelInput
                     title="Contraseña"

@@ -42,9 +42,9 @@ const numeroProfesor = z
   .nullish()
   .refine((v) => !v || /^[A-Z0-9]{1,20}$/.test(v), 'El número de profesor solo admite letras y números (máximo 20)');
 
-// Vacío → null; ausente (undefined) se conserva para que Prisma no toque el campo
 const vacioANull = (v) => v || null;
-const conservarAusente = (v) => (v === undefined ? undefined : v || null);
+// Vacío o ausente → undefined: Prisma no toca el campo y se conserva el último dato guardado
+const vacioSeConserva = (v) => v || undefined;
 
 const porcentaje = (nombre) =>
   z
@@ -112,11 +112,11 @@ export const actualizarPasswordSchema = z
   });
 
 // El autor consulta y corrige aquí los datos que capturó al pedir una referencia de pago.
-// Solo se actualizan los campos que envía el formulario.
+// Un campo vacío no borra el dato: se conserva el último guardado.
 export const actualizarPerfilSchema = z.object({
-  numeroControl: numeroControl.transform(conservarAusente),
-  numeroProfesor: numeroProfesor.transform(conservarAusente),
-  homoclave: homoclave.transform(conservarAusente),
+  numeroControl: numeroControl.transform(vacioSeConserva),
+  numeroProfesor: numeroProfesor.transform(vacioSeConserva),
+  homoclave: homoclave.transform(vacioSeConserva),
 });
 
 export const bloqueoUsuarioSchema = z.object({

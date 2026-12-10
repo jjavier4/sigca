@@ -3,6 +3,11 @@
 // Persona física sin homoclave: 4 letras + fecha de nacimiento AAMMDD
 export const rfcSinHomoclaveRegex = /^[A-ZÑ&]{4}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/;
 
+// Textos compartidos por los formularios
+export const ayudaRfc = 'Primeras 10 posiciones de tu RFC: 4 letras y tu fecha de nacimiento (AAMMDD).';
+export const mensajeRfcInvalido =
+  'El RFC debe tener 10 caracteres: 4 letras y una fecha de nacimiento válida (AAMMDD). Ejemplo: PAJA850101';
+
 // Homoclave: 3 caracteres alfanuméricos; no se valida el dígito verificador
 export const homoclaveRegex = /^[A-Z0-9]{3}$/;
 

@@ -1,11 +1,13 @@
 'use client';
 import React, { useActionState, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Coins, X, AlertCircle, Loader2, FileText, IdCard, Hash } from 'lucide-react';
 import FormLabelInput from '@/components/ui/form/FormLabelInput';
 import { obtenerDatosFiscales, generarReferenciaPago } from '@/actions/referenciaPago';
 import { basePath } from '@/utils/basePath.mjs';
+import { normalizarRfc } from '@/utils/rfc';
 
-const rfcPattern = '[A-ZÑ&]{4}[0-9]{6}[A-Z0-9]{3}';
+const homoclavePattern = '[A-Z0-9]{3}';
 const numeroControlPattern = '[0-9]{8}';
 const numeroProfesorPattern = '[A-Z0-9]{1,20}';
 
@@ -25,7 +27,7 @@ export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
   const [datos, setDatos] = useState(null);
   const [errorCarga, setErrorCarga] = useState('');
   const [requiereFactura, setRequiereFactura] = useState(false);
-  const [rfc, setRfc] = useState('');
+  const [homoclave, setHomoclave] = useState('');
   const [tipoUsuario, setTipoUsuario] = useState('');
   const [numeroControl, setNumeroControl] = useState('');
   const [numeroProfesor, setNumeroProfesor] = useState('');
@@ -60,7 +62,10 @@ export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
   }, [resultado, onGenerada]);
 
   const cargando = !datos && !errorCarga;
-  const pedirRfc = Boolean(datos) && requiereFactura && !datos.rfc;
+  // Solo los externos eligen factura: con ella se envía el RFC completo (rfc + homoclave)
+  const esExterno = tipoUsuario === 'externo';
+  const conFactura = esExterno && requiereFactura;
+  const pedirHomoclave = Boolean(datos) && conFactura && !datos.homoclave;
   const pedirNumeroControl = Boolean(datos) && tipoUsuario === 'alumno' && !datos.numeroControl;
   const pedirNumeroProfesor = Boolean(datos) && tipoUsuario === 'profesor' && !datos.numeroProfesor;
   const numeroRegistrado = {
@@ -140,16 +145,19 @@ export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
                 <p className="text-sm font-semibold tracking-wider text-gray-500 mb-1.5">
                   Datos fiscales registrados
                 </p>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <dl className="grid grid-cols-1 gap-3">
                   <div className="bg-gray-50 rounded-lg px-3 py-2">
-                    <dt className="text-[11px] font-medium uppercase tracking-wider text-gray-500">CURP</dt>
-                    <dd className="text-sm text-gray-800 font-medium break-all">{datos.curp ?? 'No registrada'}</dd>
-                  </div>
-                  <div className="bg-gray-50 rounded-lg px-3 py-2">
-                    <dt className="text-[11px] font-medium uppercase tracking-wider text-gray-500">RFC</dt>
-                    <dd className="text-sm text-gray-800 font-medium break-all">{datos.rfc ?? 'No registrado'}</dd>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-gray-500">RFC sin homoclave</dt>
+                    <dd className="text-sm text-gray-800 font-medium break-all">{datos.rfc}</dd>
                   </div>
                 </dl>
+                <p className="text-xs text-gray-500 mt-1.5">
+                  ¿Algún dato es incorrecto? Corrígelo en{' '}
+                  <Link href="/author/settings" className="text-blue-700 font-medium hover:underline">
+                    Mi perfil
+                  </Link>
+                  .
+                </p>
               </section>
 
               <fieldset className="space-y-2">
@@ -172,7 +180,10 @@ export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
                         value={valor}
                         required
                         checked={tipoUsuario === valor}
-                        onChange={(e) => setTipoUsuario(e.target.value)}
+                        onChange={(e) => {
+                          setTipoUsuario(e.target.value);
+                          if (e.target.value !== 'externo') setRequiereFactura(false);
+                        }}
                         className="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500"
                       />
                       {etiqueta}
@@ -223,35 +234,48 @@ export default function ModalReferenciaPago({ trabajo, onClose, onGenerada }) {
                 </div>
               )}
 
-              <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  name="requiereFactura"
-                  checked={requiereFactura}
-                  onChange={(e) => setRequiereFactura(e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                />
-                Requiero factura
-              </label>
+              {esExterno && (
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      name="requiereFactura"
+                      checked={requiereFactura}
+                      onChange={(e) => setRequiereFactura(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    Requiero factura
+                  </label>
 
-              {pedirRfc && (
+                  {!conFactura && (
+                    <p className="text-xs text-gray-500">Se usará tu RFC sin homoclave.</p>
+                  )}
+                  {conFactura && datos.homoclave && (
+                    <p className="text-xs text-gray-500">
+                      RFC para la factura: <span className="font-medium text-gray-800">{datos.rfc}{datos.homoclave}</span>
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {pedirHomoclave && (
                 <div className="space-y-2">
                   <FormLabelInput
-                    title="RFC"
+                    title="Homoclave"
                     type="text"
-                    name="rfc"
+                    name="homoclave"
                     required
-                    maxLength="13"
-                    pattern={rfcPattern}
-                    {...mensajeInvalido('El RFC debe tener 13 caracteres. Ejemplo: PAJA850101XXX')}
-                    value={rfc}
-                    change={(e) => setRfc(e.target.value.toUpperCase())}
-                    placeholder="PAJA850101XXX"
+                    maxLength="3"
+                    pattern={homoclavePattern}
+                    {...mensajeInvalido('La homoclave debe tener 3 letras o números. Ejemplo: XY1')}
+                    value={homoclave}
+                    change={(e) => setHomoclave(normalizarRfc(e.target.value))}
+                    placeholder="XY1"
                   >
                     <IdCard className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                   </FormLabelInput>
                   <p className="text-xs text-gray-500">
-                    Para emitir la factura necesitamos tu RFC. Se guardará en tu perfil.
+                    Últimos 3 caracteres de tu RFC. Para la factura se usará {datos.rfc}{homoclave || '___'}. Se guardará en tu perfil.
                   </p>
                 </div>
               )}
