@@ -215,21 +215,60 @@ sudo chown -R sigca:sigca /opt/sigca
 ```
 
 - `enable-linger` mantiene los servicios del usuario activos sin sesión abierta y permite que arranquen al encender la VM.
-- `grep` debe mostrar una línea en cada archivo. Si no aparece, agrégala con `sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 sigca`.
+- `grep` debe mostrar una línea en cada archivo, por ejemplo `/etc/subuid:sigca:100000:65536`. Si no aparece, revisa primero qué rangos ya están ocupados (ver abajo).
+
+**Rango de subuid/subgid sin empalmes.** Cada usuario que ejecuta contenedores sin root tiene un rango propio de 65 536 ids. En un servidor compartido es común que `100000-165535` ya pertenezca a otro usuario; si dos rangos se empalman, los archivos de un usuario quedan accesibles para los contenedores del otro.
+```bash
+cat /etc/subuid /etc/subgid
+```
+Cada línea es `usuario:inicio:cantidad`. Elige un inicio que quede después del último rango (inicio + cantidad del último). Por ejemplo, si la última línea es `otro:165536:65536`, usa `231072`:
+```bash
+sudo usermod --add-subuids 231072-296607 --add-subgids 231072-296607 sigca
+```
+Si es un servidor nuevo sin otras líneas, sirve `100000-165535`. Después de cambiarlo, como `sigca`, ejecuta `podman system migrate`.
+
+**Espacio en disco.** La base, los PDF y las imágenes quedan en `/home/sigca/.local/share/containers/`. En muchos servidores `/home` es una partición pequeña:
+```bash
+df -h /home /opt
+```
+Calcula al menos 20 GB libres. Si `/home` no alcanza, como `sigca` crea `~/.config/containers/storage.conf` **antes del primer `podman pull`**, apuntando a una partición con espacio:
+```toml
+[storage]
+driver = "overlay"
+graphroot = "/srv/sigca-containers"
+```
+La carpeta debe existir y ser de `sigca` (`sudo mkdir -p /srv/sigca-containers && sudo chown sigca:sigca /srv/sigca-containers`). Con SELinux, además: `sudo semanage fcontext -a -e /home/sigca/.local/share/containers /srv/sigca-containers && sudo restorecon -R /srv/sigca-containers`.
 
 Estructura:
 ```
-/opt/sigca/
-├── compose/
-│   ├── docker-compose.yml     ← el del repositorio
-│   └── .env                   ← permisos 600
-└── db/
-    └── init/
-        ├── 01-schema.sql
+/opt/sigca/                    ← 755
+├── compose/                   ← 755
+│   ├── docker-compose.yml     ← el del repositorio, 644
+│   └── .env                   ← 600
+├── certs/                     ← 755, solo si el WS usa certificado autofirmado (4.8)
+│   └── ws.pem                 ← 644
+└── db/                        ← 755
+    └── init/                  ← 755
+        ├── 01-schema.sql      ← 644
         ├── 02-SecuenciasFunciones.sql
         └── 03-CreacionAdmin.sql
 ```
-El compose monta `../db/init`, así que `db/` debe quedar al lado de `compose/`. Los datos de Postgres y los PDF no se guardan en esta carpeta, sino en volúmenes de Podman dentro de `/home/sigca/.local/share/containers/storage/volumes/`. Así Podman se encarga de los permisos internos de cada contenedor.
+El compose monta `../db/init`, así que `db/` debe quedar al lado de `compose/`. Los datos de Postgres y los PDF no se guardan en esta carpeta, sino en volúmenes de Podman dentro de `/home/sigca/.local/share/containers/storage/volumes/` (o del `graphroot` que hayas configurado). Así Podman se encarga de los permisos internos de cada contenedor.
+
+### 4.4.1 Si el servidor usa SELinux
+Aplica a RHEL, Rocky, Alma y Oracle Linux; en Debian y Ubuntu no hace falta. Para saberlo:
+```bash
+getenforce
+```
+Si responde `Enforcing` o `Permissive`, SELinux está activo. En ese caso, las carpetas montadas desde el servidor necesitan la opción `Z`, o el contenedor recibe `Permission denied` aunque los permisos sean correctos. En `/opt/sigca/compose/docker-compose.yml` cambia:
+```yaml
+      - ../db/init:/docker-entrypoint-initdb.d:ro
+```
+por:
+```yaml
+      - ../db/init:/docker-entrypoint-initdb.d:ro,Z
+```
+Lo mismo para el certificado del WS si lo montas (4.8). Los volúmenes con nombre (`postgres_data`, `uploads`) no lo necesitan. En lugar de `apt`, los paquetes del 4.3 se instalan con `sudo dnf install -y podman nginx`; `podman-compose` viene del repositorio EPEL (`sudo dnf install -y epel-release` primero).
 
 ### 4.5 Copiar los archivos a la VM
 Desde tu equipo, en la raíz del repositorio:
@@ -237,10 +276,39 @@ Desde tu equipo, en la raíz del repositorio:
 gcloud compute scp --zone=<zona> --tunnel-through-iap \
   docker-compose.yml db/init/*.sql sigca-vm:~
 ```
+En un servidor propio, lo mismo con `scp docker-compose.yml db/init/*.sql <usuario>@<servidor>:~`.
 
+Los archivos llegan a tu carpeta personal. Ya en el servidor, muévelos a `/opt/sigca` con dueño y permisos correctos en un solo paso (`install` copia y fija dueño y permisos a la vez):
+```bash
+sudo install -o sigca -g sigca -m 644 ~/docker-compose.yml /opt/sigca/compose/
+sudo install -o sigca -g sigca -m 644 ~/0*.sql /opt/sigca/db/init/
+sudo chmod 755 /opt/sigca /opt/sigca/compose /opt/sigca/db /opt/sigca/db/init
+```
+
+**Por qué los `.sql` deben ser legibles para todos (644).** Sin root, el usuario `sigca` del servidor es el *root* del contenedor, pero Postgres ejecuta los scripts como su usuario `postgres` (uid 70 en la imagen alpine). En el servidor ese usuario es un id del rango de subuid, así que para los permisos cuenta como "otros". Si los archivos son `600` o `640`, o las carpetas no tienen `x` para otros, Postgres no puede leerlos y la base arranca **sin tablas**; en el log de `db` aparece `Permission denied` en `/docker-entrypoint-initdb.d`. Pasa a menudo en servidores con `umask 027` o al copiar con `sudo cp`. Para revisarlo:
+```bash
+ls -ld /opt/sigca /opt/sigca/db /opt/sigca/db/init
+ls -l /opt/sigca/db/init
+```
+Las carpetas deben verse `drwxr-xr-x` y los archivos `-rw-r--r--`. Si la base ya arrancó sin tablas, los scripts no se vuelven a ejecutar solos: corrige los permisos, borra el volumen (`podman-compose down` y `podman volume rm compose_postgres_data`; **borra todos los datos**) y vuelve a arrancar.
 
 ### 4.6 `.env`
-Créalo como `sigca` (`sudo -iu sigca`, luego `nano /opt/sigca/compose/.env`) y ciérralo con `chmod 600 /opt/sigca/compose/.env`.
+Créalo como `sigca` y déjalo con permisos `600`: solo `sigca` puede leerlo y escribirlo, porque contiene las contraseñas de la base y del correo.
+
+```bash
+sudo -iu sigca
+nano /opt/sigca/compose/.env      # pega el contenido de abajo, guarda con Ctrl+O, Enter y sal con Ctrl+X
+chmod 600 /opt/sigca/compose/.env
+ls -l /opt/sigca/compose/.env
+```
+`ls -l` debe mostrar `-rw------- 1 sigca sigca ...`. Cómo leer `600`: cada cifra es un grupo (dueño, grupo, otros) y vale la suma de leer = 4, escribir = 2 y ejecutar = 1. `6` = leer + escribir para el dueño; `0` = nada para el grupo; `0` = nada para otros. Del mismo modo, `644` es leer y escribir para el dueño y solo leer para los demás, y `755` agrega ejecutar, que en una carpeta significa poder entrar en ella.
+
+Si el archivo se creó con `sudo` (dueño `root`), Podman no podrá leerlo como `sigca`. Corrígelo con:
+```bash
+sudo chown sigca:sigca /opt/sigca/compose/.env
+sudo chmod 600 /opt/sigca/compose/.env
+```
+El `.env` puede ser `600` (a diferencia de los `.sql`) porque lo lee `podman-compose` en el servidor como `sigca`, no un usuario dentro del contenedor.
 
 ```
 PROJECT_ID=<proyecto>
@@ -275,13 +343,144 @@ EMAIL_FROM=SIGCA <cuenta@gmail.com>
 | `NEXTAUTH_SECRET` | Se genera con `openssl rand -base64 32`. Si se cambia, se cierran todas las sesiones. |
 | `EMAIL_*` | Servidor SMTP con STARTTLS en el 587. Con Gmail se usa una contraseña de aplicación. |
 | `WS_REFERENCIA_URL` | WS de referencias de pago, sin parámetros: `https://192.168.40.112:8181/DEPIWSCidici/rest/ReferenceCidici`. Obligatoria en producción. Sin ella, en desarrollo se usa una respuesta simulada. El servidor debe estar en la red de la institución. |
-| `NODE_EXTRA_CA_CERTS` | Solo si el WS usa un certificado autofirmado o de una CA interna: ruta **dentro del contenedor** al `.pem` (montarlo como volumen de solo lectura). Si en el log aparece `certificado-no-confiable`, falta esta variable o el certificado no incluye la IP del WS. |
+| `NODE_EXTRA_CA_CERTS` | Solo si el WS usa un certificado autofirmado o de una CA interna: ruta **dentro del contenedor** al `.pem`, normalmente `/certs/ws.pem` (ver 4.8). Si en el log aparece `certificado-no-confiable`, falta esta variable o el certificado no incluye la IP del WS. |
 
 `DATABASE_URL` y `UPLOAD_DIR` las fija el compose. `NEXT_PUBLIC_APP_URL` ya no existe.
 
+### 4.7 Conexión al WS de referencias
+El servidor debe llegar a `192.168.40.112:8181` dentro de la red de la institución. Compruébalo desde el servidor **antes** de arrancar:
+```bash
+curl -sv --max-time 10 -o /dev/null "https://192.168.40.112:8181/DEPIWSCidici/rest/ReferenceCidici" 2>&1 | grep -E 'Connected|SSL certificate|HTTP/|timed out|refused'
+```
+
+| Resultado | Significado |
+|---|---|
+| `Connected to 192.168.40.112` y una línea `HTTP/` | Hay ruta y el certificado es de confianza. No hace falta 4.8. |
+| `Connected` y `SSL certificate problem: self-signed certificate` (o `unable to get local issuer certificate`) | Hay ruta, pero el certificado es autofirmado o de una CA interna: sigue con 4.8. |
+| `timed out` | El firewall de la institución o del servidor bloquea el puerto. Pide que se abra la salida del servidor hacia `192.168.40.112:8181/tcp`. |
+| `refused` | Hay ruta, pero el WS no escucha en ese puerto: revisarlo con quien administra el WS. |
+
+Si el servidor tiene firewall local con salida restringida, la regla es de salida (no de entrada) hacia esa IP y puerto. Los contenedores sin root salen por la red del servidor, así que basta con que `curl` funcione en el servidor.
+
+### 4.8 Certificado del WS (solo si es autofirmado)
+1. Obtén el certificado desde el servidor y revisa a quién pertenece y hasta cuándo vale:
+   ```bash
+   openssl s_client -connect 192.168.40.112:8181 -showcerts </dev/null 2>/dev/null \
+     | openssl x509 -outform PEM > ~/ws.pem
+   openssl x509 -in ~/ws.pem -noout -subject -issuer -enddate -ext subjectAltName
+   ```
+   Lo ideal es pedir el `.pem` a quien administra el WS en lugar de confiar en el que se descargó. `subjectAltName` debe incluir `IP Address:192.168.40.112`; si no, Node lo rechazará aunque sea de confianza (`certificado-no-confiable` en el log) y habrá que pedir un certificado que incluya la IP.
+2. Cópialo a su carpeta con permisos de lectura para el contenedor (la app corre como el usuario `node`, que también cuenta como "otros"):
+   ```bash
+   sudo mkdir -p /opt/sigca/certs
+   sudo install -o sigca -g sigca -m 644 ~/ws.pem /opt/sigca/certs/
+   sudo chmod 755 /opt/sigca/certs
+   ```
+3. En `/opt/sigca/compose/docker-compose.yml`, agrega el montaje en `app` (con SELinux, `ro,Z`):
+   ```yaml
+       volumes:
+         - uploads:/app/uploads
+         - ../certs:/certs:ro
+   ```
+4. En el `.env`: `NODE_EXTRA_CA_CERTS=/certs/ws.pem`, y recrea `app` con `podman-compose up -d --force-recreate app`.
+
+Cuando el certificado del WS se renueve, repite los pasos 1, 2 y el `--force-recreate`.
+
+### 4.9 Servidor propio: construir la imagen en el servidor
+Alternativa a Artifact Registry y Cloud Build para un servidor fuera de GCP. La imagen se construye en el propio servidor a partir del repositorio y el compose la usa con un nombre local. Si sigues esta sección, **omite los puntos 1 y 2 del Paso 5** (login y descarga); los puntos 3 y 4 (comprobar y arranque automático) sí aplican.
+
+**Requisitos**
+- Salida a internet desde el servidor: la construcción ejecuta `npm ci` y descarga Chromium con `apt-get`, y el primer arranque descarga la imagen de Postgres. Si el servidor no tiene salida, construye en otra máquina y pásala con `podman save -o sigca-app.tar localhost/sigca-app:latest` y, en el servidor como `sigca`, `podman load -i sigca-app.tar`.
+- Entre 2 y 4 GB de RAM libres durante `next build`.
+- Espacio en el almacén de `sigca` (ver *Espacio en disco* en 4.4): cada construcción deja capas que se acumulan.
+- `git` instalado: `sudo apt install -y git` (o `sudo dnf install -y git`).
+
+**Todo con el usuario `sigca`, nunca con `sudo`.** Sin root, cada usuario tiene su propio almacén de imágenes. Una imagen construida con `sudo podman build` queda en el almacén de root y `sigca` no la ve: `podman-compose up` diría que la imagen no existe. Entra como `sigca` antes de cada comando de esta sección:
+```bash
+sudo -iu sigca
+```
+
+**Distribución.** El repositorio va en `src/`, al lado de `compose/`, no dentro de ella:
+```
+/opt/sigca/                    ← sigca, 755
+├── src/                       ← sigca; git clone del repositorio, solo para construir
+├── compose/
+│   ├── docker-compose.yml     ← 644, copia editada (no el del repositorio tal cual)
+│   └── .env                   ← 600
+├── certs/                     ← solo si el WS es autofirmado (4.8)
+│   └── ws.pem
+└── db/
+    └── init/                  ← 755, *.sql 644 (4.5)
+```
+- `src/` se actualiza con `git pull`; `compose/`, `.env`, `certs/` y `db/init` son configuración del servidor y no los toca git. Así un `git pull` o `git clean` nunca borra el `.env` ni el certificado.
+- `db/init` sigue siendo una copia aparte (4.5) y no `../src/db/init`: esos scripts solo corren con el volumen vacío, y la copia deja claro con qué se creó la base aunque el repositorio cambie después.
+- A diferencia de `db/init`, `src/` solo la lee `podman build` como `sigca`, así que basta con que sea de `sigca`; no necesita permisos para "otros". El `.dockerignore` del repositorio ya deja fuera `.env*`, `uploads`, `node_modules` y `.git`, de modo que nada de eso entra en la imagen.
+
+**1. Clonar el repositorio** (como `sigca`; `/opt/sigca` ya es suya por 4.4):
+```bash
+git clone <url-del-repositorio> /opt/sigca/src
+git -C /opt/sigca/src checkout main
+```
+Si el repositorio es privado, usa una llave de solo lectura (*deploy key*) del usuario `sigca`:
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/sigca_deploy -N "" -C "sigca-servidor"
+cat ~/.ssh/sigca_deploy.pub
+```
+Agrega esa llave pública al repositorio como *deploy key* sin permiso de escritura y clona con la URL SSH:
+```bash
+GIT_SSH_COMMAND="ssh -i ~/.ssh/sigca_deploy" git clone git@github.com:<organizacion>/<repositorio>.git /opt/sigca/src
+git -C /opt/sigca/src config core.sshCommand "ssh -i ~/.ssh/sigca_deploy"
+```
+La segunda línea hace que los `git pull` siguientes usen la misma llave. Si clonaste con `sudo` por error: `sudo chown -R sigca:sigca /opt/sigca/src`.
+
+**2. Cambios en `/opt/sigca/compose/docker-compose.yml`.** Solo cambia la línea `image:` de `app`:
+```yaml
+  app:
+    image: us-central1-docker.pkg.dev/${PROJECT_ID}/repositorio-sigca/app:latest
+```
+por:
+```yaml
+  app:
+    image: localhost/sigca-app:latest
+```
+- `PROJECT_ID` deja de usarse; puedes quitarlo del `.env`.
+- El prefijo `localhost/` indica que la imagen es local; sin él, Podman intentaría buscarla en un registro.
+- No uses `build: ../src` en el compose: así decides cuándo se reconstruye, y un `up` no dispara una compilación por accidente.
+- Si aplica, agrega también `,Z` (4.4.1) y el montaje del certificado (4.8).
+
+**3. Construir la imagen:**
+```bash
+podman build -t localhost/sigca-app:latest /opt/sigca/src
+podman images localhost/sigca-app
+```
+La primera vez tarda varios minutos. Debe aparecer la imagen con la etiqueta `latest`.
+
+**4. Levantar los servicios:**
+```bash
+cd /opt/sigca/compose
+podman-compose up -d
+podman ps
+podman logs -f compose_app_1
+```
+- **No uses `podman-compose pull`**: intentaría descargar `localhost/sigca-app` de un registro y fallaría. La imagen de Postgres se descarga sola en el primer `up`; si quieres hacerlo antes: `podman pull docker.io/library/postgres:16-alpine`.
+- En el primer arranque, `db` ejecuta los scripts de `db/init` (si la base queda sin tablas, revisa los permisos de 4.5).
+- Después sigue con los puntos 3 (comprobar con `curl`) y 4 (arranque automático) del Paso 5.
+
+**5. Actualizar a una versión nueva** (sustituye a *Actualizar a una versión nueva* más abajo, que usa Artifact Registry):
+```bash
+git -C /opt/sigca/src pull
+podman build -t localhost/sigca-app:latest /opt/sigca/src
+cd /opt/sigca/compose && podman-compose up -d --force-recreate app
+podman image prune -f
+```
+- `--force-recreate app` cambia solo el contenedor de la app; la base y los PDF siguen en sus volúmenes.
+- `podman image prune -f` borra la imagen anterior, que queda sin etiqueta tras construir la nueva, y las capas intermedias. Revisa el espacio con `podman system df`.
+- Si la versión nueva trae cambios en `db/init`, no se aplican solos a una base que ya existe: hay que aplicarlos a mano con `psql` (ver *Base de datos*).
+- Para volver a la versión anterior, antes de construir etiqueta la actual: `podman tag localhost/sigca-app:latest localhost/sigca-app:anterior`. Si la nueva falla, `podman tag localhost/sigca-app:anterior localhost/sigca-app:latest` y `podman-compose up -d --force-recreate app`. En ese caso, no ejecutes `prune` hasta confirmar que la nueva funciona.
+
 ## Paso 5. Podman: login en Artifact Registry y arranque
 
-Todo este paso se hace como el usuario `sigca`:
+Todo este paso se hace como el usuario `sigca`. En un servidor propio que construye la imagen (4.9), omite los puntos 1 y 2 y sigue desde el 3.
 
 
 1. **Login.** La VM se autentica con la cuenta `sigca-vm` a través del servidor de metadatos, así que no hace falta ninguna llave. El token dura una hora: repite el login antes de cada descarga.
@@ -470,6 +669,10 @@ Copia los respaldos fuera de la VM, por ejemplo con `gcloud compute scp` o a Clo
 | `exec format error` al arrancar `app` | Imagen amd64 en una VM ARM (T2A). | Usar una VM x86 (E2, N2). |
 | Server Actions rechazadas (`Invalid Server Actions request`) | El proxy no envía `Host` / `X-Forwarded-Host`. | Configuración de nginx del paso 7. |
 | Los contenedores no vuelven después de reiniciar la VM | Falta `enable-linger` o el servicio de usuario. | Pasos 4.4 y 5.4. |
+| La app arranca pero no hay tablas; en el log de `db`, `Permission denied` en `/docker-entrypoint-initdb.d` | Los `.sql` o sus carpetas no son legibles para "otros" (`umask 027`, copia con `sudo`), o SELinux sin `Z`. | Permisos de 4.5 y opción `Z` de 4.4.1; luego borrar el volumen `compose_postgres_data` y arrancar de nuevo. |
+| `cannot find UID/GID for user sigca` o `newuidmap` falla | `sigca` no tiene rango en `/etc/subuid` y `/etc/subgid`. | Agregar un rango sin empalmes (4.4) y `podman system migrate`. |
+| No se puede generar la referencia; en el log, `sin-conexion` o `tiempo-agotado` | El servidor no llega a `192.168.40.112:8181`. | Prueba de 4.7 y abrir la salida en el firewall. |
+| No se puede generar la referencia; en el log, `certificado-no-confiable` | Certificado autofirmado sin `NODE_EXTRA_CA_CERTS`, o sin la IP en `subjectAltName`. | 4.8. |
 
 ## Pendientes y riesgos
 
