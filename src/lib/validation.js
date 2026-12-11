@@ -124,6 +124,12 @@ export const bloqueoUsuarioSchema = z.object({
   bloqueada: z.boolean({ error: 'El estado de bloqueo es obligatorio' }),
 });
 
+// Borrar la referencia de pago de un trabajo de un autor (p. ej. si eligió mal el tipo de usuario)
+export const borrarReferenciaSchema = z.object({
+  email,
+  trabajoId: texto('El trabajo', 255),
+});
+
 export const invitacionesSchema = z.object({
   revisores: z
     .array(
@@ -243,3 +249,34 @@ export const referenciaPagoSchema = z.object({
   requiereFactura: z.boolean(),
   homoclave: homoclave.transform(vacioANull),
 });
+
+// Fecha dd/mm/aaaa del WS → Date a medianoche UTC (así la guarda Prisma en una columna DATE)
+const fechaWs = (nombre) =>
+  z
+    .string({ error: `Falta ${nombre}` })
+    .trim()
+    .regex(/^\d{2}\/\d{2}\/\d{4}$/, `${nombre} debe tener el formato dd/mm/aaaa`)
+    .transform((valor) => valor.split('/').reverse().join('-'))
+    .refine(esDiaExistente, `${nombre} no es una fecha válida`)
+    .transform((valor) => new Date(`${valor}T00:00:00Z`));
+
+const textoWs = (nombre) => z.string({ error: `Falta ${nombre}` }).trim().min(1, `Falta ${nombre}`).max(255);
+
+// Respuesta del WS de referencias; los campos de más se descartan
+export const respuestaWsReferenciaSchema = z
+  .object({
+    referencia: z.coerce
+      .string({ error: 'Falta la referencia' })
+      .trim()
+      .regex(/^\d{1,64}$/, 'La referencia debe tener solo dígitos (máximo 64)'),
+    concepto: textoWs('el concepto'),
+    nombre: textoWs('el nombre'),
+    monto: z.coerce.number({ error: 'El monto debe ser un número' }).positive('El monto debe ser mayor a 0'),
+    montoLetra: textoWs('el monto con letra'),
+    emision: fechaWs('La fecha de emisión'),
+    vencimiento: fechaWs('La fecha de vencimiento'),
+  })
+  .refine((d) => d.vencimiento >= d.emision, {
+    message: 'El vencimiento no puede ser anterior a la emisión',
+    path: ['vencimiento'],
+  });

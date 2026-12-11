@@ -83,19 +83,34 @@ model Trabajos {
   nvl_ia             Float?
   nvl_plagio         Float?
   calificacion_final Float?
-  referencia_pago    String?        @unique @db.VarChar(255)
   usuarioId          String         @db.VarChar(255)
   convocatoriaId     String         @db.VarChar(255)
   createdAt          DateTime       @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime       @default(now()) @db.Timestamptz(6)
   asignaciones       Asignaciones[]
   coautores          Coautores[]
+  referencia         Referencias?
   convocatoria      Convocatorias  @relation(fields: [convocatoriaId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_trabajos_convocatoria")
   usuario           Usuarios       @relation(fields: [usuarioId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_trabajos_usuario")
 
   @@index([convocatoriaId], map: "idx_trabajos_convocatoriaid")
   @@index([estado], map: "idx_trabajos_estado")
   @@index([usuarioId], map: "idx_trabajos_usuarioid")
+}
+
+/// Respuesta del WS de referencias de pago; una por trabajo
+model Referencias {
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  trabajoId   String   @unique
+  referencia  String   @unique @db.VarChar(64)
+  concepto    String   @db.VarChar(255)
+  nombre      String   @db.VarChar(255)
+  monto       Decimal  @db.Decimal(10, 2)
+  montoLetra  String   @db.VarChar(255)
+  emision     DateTime @db.Date
+  vencimiento DateTime @db.Date
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  trabajo     Trabajos @relation(fields: [trabajoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_referencias_trabajo")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments

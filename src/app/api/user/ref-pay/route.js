@@ -21,22 +21,24 @@ export async function GET(request) {
 
     const trabajo = await prisma.trabajos.findFirst({
       where: { id: trabajoId, usuarioId: session.user.id, estado: 'ACEPTADO', convocatoria: { activa: true } },
-      select: {
-        referencia_pago: true,
-        usuario: { select: { numero_control: true } },
-      },
+      select: { id: true },
     });
 
     // 404 y no 403 para no revelar qué trabajos existen
     if (!trabajo) {
       return NextResponse.json({ error: 'Trabajo no encontrado' }, { status: 404 });
     }
-    if (!trabajo.referencia_pago) {
+
+    // Se usa lo guardado en SIGCA; el WS solo se llama al generar
+    const referencia = await consultarReferencia(trabajo.id);
+    if (!referencia) {
       return NextResponse.json({ error: 'Referencia de pago no generada' }, { status: 404 });
     }
+    if (!referencia.vigente) {
+      return NextResponse.json({ error: 'La referencia venció; genera una nueva' }, { status: 410 });
+    }
 
-    const detalle = await consultarReferencia(trabajo.referencia_pago, trabajo.usuario);
-    const datosPDF = datosPdfReferencia(detalle, trabajo.usuario);
+    const datosPDF = datosPdfReferencia(referencia);
     const pdfBuffer = await generarReferenciaPagoPDF(datosPDF);
 
     const download = searchParams.get('download') === '1';

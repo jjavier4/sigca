@@ -1,5 +1,7 @@
 import 'server-only';
 import { randomInt } from 'node:crypto';
+import { prisma } from '@/lib/db';
+import { respuestaWsReferenciaSchema } from '@/lib/validation';
 
 // Integración con el web service de referencias de pago (DEPIWSCidici).
 // URL en WS_REFERENCIA_URL, p. ej. https://192.168.40.112:8181/DEPIWSCidici/rest/ReferenceCidici
@@ -144,56 +146,70 @@ export async function solicitarReferencia(usuario, opciones) {
   }
 }
 
-/**
- * Consulta al WS los datos de una referencia ya emitida (monto, vigencia y estado de pago).
- * @returns {Promise<{ referencia: string, costo: number, costoLetras: string,
- *   fechaVencimiento: string, fechaEmision: string, pagada: boolean }>}
- */
-export async function consultarReferencia(referencia, usuario) {
-  const esEstudiante = Boolean(usuario.numero_control);
+// ── Referencias guardadas en SIGCA ──────────────────────────────────────────
 
-  /* Llamada real al WS:
-  const response = await fetch(`${process.env.WS_REFERENCIA_URL}/${encodeURIComponent(referencia)}`);
-  if (!response.ok) throw new Error(`WS referencia respondió ${response.status}`);
-  const data = await response.json();
-  return {
-    referencia,
-    costo: data.costo,
-    costoLetras: data.costo_letras,
-    fechaVencimiento: data.fecha_vencimiento,
-    fechaEmision: data.fecha_emision,
-    pagada: data.estado === 'PAGADO',
-  };
-  */
-
-  return {
-    referencia,
-    costo: esEstudiante ? 500.0 : 1000.0,
-    costoLetras: esEstudiante ? 'QUINIENTOS' : 'MIL',
-    fechaVencimiento: '30/12/2024',
-    fechaEmision: '01/12/2024',
-    pagada: false,
-  };
+/** Valida el JSON del WS; si no cumple, se trata como falla del servicio y no se guarda nada. */
+export function validarRespuestaWs(respuesta) {
+  const resultado = respuestaWsReferenciaSchema.safeParse(respuesta);
+  if (!resultado.success) {
+    const campos = resultado.error.issues.map((issue) => issue.path.join('.')).join(', ');
+    throw new ErrorServicioReferencias('respuesta-invalida', campos);
+  }
+  return resultado.data;
 }
 
-/** Arma los datos que espera la plantilla templates/referencia-pago.hbs */
-export function datosPdfReferencia(detalle, usuario) {
-  const tipoPago = usuario.numero_control
-    ? 'Estudiante'
-    : 'Investigadores, profesores y público en general';
+// Día de hoy (AAAA-MM-DD) en la zona de la institución
+function hoyInstitucion() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: zonaInstitucion });
+}
 
-  const montoFormateado = new Intl.NumberFormat('es-MX', {
-    style: 'currency',
-    currency: 'MXN',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(detalle.costo);
+// Las columnas DATE llegan como Date a medianoche UTC
+const diaIso = (fecha) => fecha.toISOString().slice(0, 10);
+const diaWs = (fecha) => diaIso(fecha).split('-').reverse().join('/');
 
+/** Vigente durante todo el día de vencimiento, en hora de la Ciudad de México. */
+export function esReferenciaVigente(registro) {
+  return diaIso(registro.vencimiento) >= hoyInstitucion();
+}
+
+/** Resumen serializable para las cards: { vigente, vencimiento: 'dd/mm/aaaa' } */
+export function resumenReferencia(registro) {
+  if (!registro) return null;
+  return { vigente: esReferenciaVigente(registro), vencimiento: diaWs(registro.vencimiento) };
+}
+
+/**
+ * Referencia guardada de un trabajo, con su vigencia. No llama al WS.
+ * @returns {Promise<null | (import('@prisma/client').Referencias & { vigente: boolean })>}
+ */
+export async function consultarReferencia(trabajoId) {
+  const registro = await prisma.referencias.findUnique({ where: { trabajoId } });
+  return registro && { ...registro, vigente: esReferenciaVigente(registro) };
+}
+
+/** Guarda la respuesta del WS; si había una referencia vencida, la reemplaza en la misma transacción. */
+export async function guardarReferencia(trabajoId, datos) {
+  return prisma.$transaction(async (tx) => {
+    await tx.referencias.deleteMany({ where: { trabajoId } });
+    return tx.referencias.create({ data: { trabajoId, ...datos } });
+  });
+}
+
+const formatoMoneda = new Intl.NumberFormat('es-MX', {
+  style: 'currency',
+  currency: 'MXN',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** Arma los datos que espera la plantilla templates/referencia-pago.hbs con lo que devolvió el WS */
+export function datosPdfReferencia(registro) {
   return {
-    vigencia: detalle.fechaVencimiento,
-    pagoInscripcion: tipoPago,
-    referencia: detalle.referencia,
-    pago: `${montoFormateado} (${detalle.costoLetras} PESOS 00/100 M.N.)`,
-    anio: new Date().getFullYear(),
+    vigencia: diaWs(registro.vencimiento),
+    pagoInscripcion: registro.concepto,
+    referencia: registro.referencia,
+    pago: `${formatoMoneda.format(Number(registro.monto))} (${registro.montoLetra})`,
+    nombre: registro.nombre,
+    anio: registro.emision.getUTCFullYear(),
   };
 }

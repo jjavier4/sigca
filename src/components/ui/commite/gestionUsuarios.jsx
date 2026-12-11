@@ -5,7 +5,7 @@ import RowUser from '@/components/ui/utils/rowUser';
 import Alert from '@/components/ui/utils/alert';
 import ModalConfirm from '@/components/ui/utils/modalConfirm';
 import useAccion from '@/hooks/useAccion';
-import { cambiarBloqueo } from '@/actions/usuarios';
+import { cambiarBloqueo, borrarReferencia } from '@/actions/usuarios';
 
 function mensajeBloqueo(usuario) {
     if (!usuario) return '';
@@ -17,6 +17,8 @@ function mensajeBloqueo(usuario) {
 
 export default function GestionUsuarios({ usuarios }) {
     const [usuarioACambiar, setUsuarioACambiar] = useState(null);
+    const [usuarioReferencia, setUsuarioReferencia] = useState(null);
+    const [trabajoReferencia, setTrabajoReferencia] = useState('');
     const { ejecutar, pendiente, alerta } = useAccion();
 
     const confirmarCambio = async () => {
@@ -26,8 +28,60 @@ export default function GestionUsuarios({ usuarios }) {
         setUsuarioACambiar(null);
     };
 
+    // Si el autor tiene un solo trabajo con referencia, ya viene elegido
+    const abrirBorrarReferencia = (usuario) => {
+        const trabajos = usuario.trabajosConReferencia;
+        setTrabajoReferencia(trabajos.length === 1 ? trabajos[0].id : '');
+        setUsuarioReferencia(usuario);
+    };
+
+    const cerrarBorrarReferencia = () => {
+        setUsuarioReferencia(null);
+        setTrabajoReferencia('');
+    };
+
+    const confirmarBorrarReferencia = async () => {
+        await ejecutar(() =>
+            borrarReferencia({ email: usuarioReferencia.email, trabajoId: trabajoReferencia })
+        );
+        cerrarBorrarReferencia();
+    };
+
     return (
         <div>
+            <ModalConfirm
+                abierto={usuarioReferencia !== null}
+                titulo="Borrar referencia de pago"
+                mensaje={
+                    usuarioReferencia
+                        ? `Elige el trabajo de ${usuarioReferencia.nombre} (${usuarioReferencia.email}) cuya referencia se borrará; podrá generar una nueva para ese trabajo. No se cancela en el sistema de pagos: si ya pagó, debe resolverlo finanzas.`
+                        : ''
+                }
+                textoConfirmar="Borrar"
+                peligro
+                cargando={pendiente}
+                confirmarDeshabilitado={!trabajoReferencia}
+                onConfirmar={confirmarBorrarReferencia}
+                onCancelar={cerrarBorrarReferencia}
+            >
+                <label htmlFor="trabajo-referencia" className="mt-4 block text-sm font-semibold text-gray-700">
+                    Trabajo
+                </label>
+                <select
+                    id="trabajo-referencia"
+                    value={trabajoReferencia}
+                    onChange={(evento) => setTrabajoReferencia(evento.target.value)}
+                    disabled={pendiente}
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                >
+                    <option value="">Selecciona un trabajo</option>
+                    {usuarioReferencia?.trabajosConReferencia.map((trabajo) => (
+                        <option key={trabajo.id} value={trabajo.id}>
+                            {trabajo.titulo} — {trabajo.vigente ? `vigente hasta ${trabajo.vencimiento}` : `vencida (${trabajo.vencimiento})`}
+                        </option>
+                    ))}
+                </select>
+            </ModalConfirm>
             <ModalConfirm
                 abierto={usuarioACambiar !== null}
                 titulo={usuarioACambiar?.bloqueada ? 'Desbloquear cuenta' : 'Bloquear cuenta'}
@@ -72,6 +126,8 @@ export default function GestionUsuarios({ usuarios }) {
                                         role={usuario.rol}
                                         bloqueada={usuario.bloqueada}
                                         onDelete={() => setUsuarioACambiar(usuario)}
+                                        trabajosConReferencia={usuario.trabajosConReferencia}
+                                        onBorrarReferencia={() => abrirBorrarReferencia(usuario)}
                                     />
                                 ))}
                             </tbody>

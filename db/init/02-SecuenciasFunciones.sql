@@ -168,7 +168,8 @@ COMMENT ON COLUMN "Trabajos"."presencial" IS 'Indica si el trabajo es presencial
 COMMENT ON COLUMN "Trabajos"."nvl_ia" IS 'Nivel de inteligencia artificial detectado en el trabajo. Por defecto es NULL.';
 COMMENT ON COLUMN "Trabajos"."nvl_plagio" IS 'Nivel de plagio detectado en el trabajo. Por defecto es NULL.';
 COMMENT ON COLUMN "Trabajos"."calificacion_final" IS 'Calificación final del trabajo. Por defecto es NULL.';
-COMMENT ON COLUMN "Trabajos"."referencia_pago" IS 'Referencia de pago para el trabajo. Por defecto es NULL.';
+COMMENT ON TABLE "Referencias" IS 'Referencias de pago devueltas por el WS. Una por trabajo; se reemplaza solo cuando vence.';
+COMMENT ON COLUMN "Referencias"."vencimiento" IS 'Último día en que la referencia es válida (hora de la Ciudad de México).';
 COMMENT ON COLUMN "Asignaciones"."createdAt" IS 'Fecha y hora en que se crea la asignación. Por defecto es la fecha y hora actual.';
 COMMENT ON COLUMN "Asignaciones"."closeAt" IS 'Fecha y hora en que se cierra la asignación, por ejemplo, cuando el revisor envía su revisión. Por defecto es NULL hasta que se cierre la asignación.';
 COMMENT ON COLUMN "Asignaciones"."comentario" IS 'Comentario sobre la asignación. Por defecto es NULL.';

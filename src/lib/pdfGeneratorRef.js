@@ -22,9 +22,10 @@ function imageToBase64(imagePath) {
  * Genera el PDF de referencia de pago
  * @param {Object} datos - Datos para la referencia de pago
  * @param {string} datos.vigencia - Fecha de vigencia (formato: dd/mm/yyyy)
- * @param {string} datos.pagoInscripcion - Descripción de quien hace el pago (Ej: "Estudiante", "Profesionista")
+ * @param {string} datos.pagoInscripcion - Concepto que devuelve el WS (Ej: "CIDICI ALUMNOS")
  * @param {string} datos.referencia - Número de referencia bancaria
- * @param {string} datos.pago - Monto y descripción del pago (Ej: "$300.00 (TRESCIENTOS PESOS 00/100 M.N.)")
+ * @param {string} datos.pago - Monto y monto con letra del WS (Ej: "$1,000.00 (UN MIL PESOS 00/100 M.N.)")
+ * @param {string} datos.nombre - Nombre que devuelve el WS
  * @param {number} datos.anio - Año del congreso
  * @returns {Promise<Buffer>} Buffer del PDF generado
  */

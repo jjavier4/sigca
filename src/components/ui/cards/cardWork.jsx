@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileText, Calendar, CheckCircle, XCircle, Clock, Coins, Trash2, FileCheckIcon, Edit2, Eye, Users } from 'lucide-react';
+import { FileText, Calendar, CheckCircle, XCircle, Clock, Coins, Trash2, FileCheckIcon, Edit2, Eye, Users, Download, AlertTriangle } from 'lucide-react';
 import { formatearFechaHora } from '@/utils/fechas';
 import { basePath } from '@/utils/basePath.mjs';
 
@@ -37,28 +37,29 @@ export default function CardWork({ trabajo, onReferenciaPago, onDelete, onEdit }
     return configs[estado] || configs.EN_REVISION;
   };
 
-  const getEstadoPago = (estadoPago) => {
-    if (estadoPago) return {
+  // trabajo.referencia: null (sin referencia) o { vigente, vencimiento: 'dd/mm/aaaa' }
+  const getEstadoReferencia = (referencia) => {
+    if (!referencia) return {
+      color: 'bg-gray-100 text-gray-700 border-gray-200',
+      icon: <XCircle size={14} />,
+      texto: 'Sin referencia'
+    };
+    if (referencia.vigente) return {
       color: 'bg-green-100 text-green-800 border-green-200',
-      icon: <CheckCircle size={14} />
-    }
+      icon: <CheckCircle size={14} />,
+      texto: 'Referencia vigente'
+    };
     return {
-      color: 'bg-red-100 text-red-800 border-red-200',
-      icon: <XCircle size={14} />
+      color: 'bg-amber-100 text-amber-800 border-amber-200',
+      icon: <AlertTriangle size={14} />,
+      texto: 'Referencia vencida'
     };
   }
 
-  const estadoBotonRefPago = () => {
-    if (trabajo.referencia_pago) {
-      if (trabajo.estado_pago === true) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   const estadoConfig = getEstadoConfig(trabajo.estado);
-  const estadoPagoConfig = getEstadoPago(trabajo.estado_pago);
+  const estadoReferenciaConfig = getEstadoReferencia(trabajo.referencia);
+  // Mientras la referencia no venza no se pide otra: solo se descarga la guardada
+  const referenciaVigente = Boolean(trabajo.referencia?.vigente);
 
   return (
     <div className="h-full flex flex-col bg-white rounded-xl shadow-sm ring-1 ring-gray-200 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 overflow-hidden">
@@ -117,9 +118,9 @@ export default function CardWork({ trabajo, onReferenciaPago, onDelete, onEdit }
           </span>
           {
             trabajo.estado === 'ACEPTADO' && (
-              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${estadoPagoConfig.color}`}>
-                {estadoPagoConfig.icon}
-                Pagado
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${estadoReferenciaConfig.color}`}>
+                {estadoReferenciaConfig.icon}
+                {estadoReferenciaConfig.texto}
               </span>
             )
           }
@@ -217,15 +218,31 @@ export default function CardWork({ trabajo, onReferenciaPago, onDelete, onEdit }
 
       {
         trabajo.estado === 'ACEPTADO' && (
-          <div className="px-5 pb-5">
+          <div className="px-5 pb-5 space-y-2">
             <button
               onClick={() => onReferenciaPago(trabajo)}
               className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 cursor-pointer disabled:bg-blue-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2"
-              disabled={estadoBotonRefPago()}
+              disabled={referenciaVigente}
+              title={referenciaVigente ? 'Podrás generar otra cuando venza la actual' : undefined}
             >
               <Coins size={18} />
               Generar referencia de pago
             </button>
+
+            {referenciaVigente && (
+              <>
+                <a
+                  href={`${basePath}/api/user/ref-pay?trabajoId=${encodeURIComponent(trabajo.id)}&download=1`}
+                  className="w-full flex items-center justify-center gap-2 border border-blue-600 text-blue-700 hover:bg-blue-50 font-semibold py-3 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2"
+                >
+                  <Download size={18} />
+                  Descargar referencia
+                </a>
+                <p className="text-xs text-center text-gray-500">
+                  Vigente hasta el {trabajo.referencia.vencimiento}
+                </p>
+              </>
+            )}
           </div>
         )}
     </div>

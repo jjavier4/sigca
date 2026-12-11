@@ -1,5 +1,6 @@
 import 'server-only';
 import { prisma } from '@/lib/db';
+import { resumenReferencia } from '@/lib/referenciaPago';
 
 export async function getPerfil(userId) {
   return prisma.usuarios.findUnique({
@@ -9,7 +10,7 @@ export async function getPerfil(userId) {
 }
 
 export async function getUsuariosPorRoles(roles) {
-  return prisma.usuarios.findMany({
+  const usuarios = await prisma.usuarios.findMany({
     where: { rol: { in: roles } },
     select: {
       id: true,
@@ -17,9 +18,25 @@ export async function getUsuariosPorRoles(roles) {
       email: true,
       rol: true,
       bloqueada: true,
+      // Trabajos con referencia de pago guardada, para elegir cuál borrar
+      trabajos: {
+        where: { referencia: { isNot: null } },
+        select: { id: true, titulo: true, referencia: { select: { vencimiento: true } } },
+        orderBy: { createdAt: 'desc' },
+      },
     },
     orderBy: [{ rol: 'asc' }, { createdAt: 'desc' }],
   });
+
+  // Al cliente solo llegan título y vigencia, nunca el número de referencia
+  return usuarios.map(({ trabajos, ...usuario }) => ({
+    ...usuario,
+    trabajosConReferencia: trabajos.map(({ id, titulo, referencia }) => ({
+      id,
+      titulo,
+      ...resumenReferencia(referencia),
+    })),
+  }));
 }
 
 export async function contarUsuariosPorRol() {
@@ -39,7 +56,7 @@ export async function getDatosFiscalesParaTrabajo(userId, trabajoId) {
   const trabajo = await prisma.trabajos.findFirst({
     where: { id: trabajoId, usuarioId: userId, estado: 'ACEPTADO', convocatoria: { activa: true } },
     select: {
-      referencia_pago: true,
+      referencia: { select: { id: true } },
       usuario: { select: { rfc: true, homoclave: true, numero_control: true, numero_profesor: true } },
     },
   });
@@ -51,6 +68,6 @@ export async function getDatosFiscalesParaTrabajo(userId, trabajoId) {
     homoclave: trabajo.usuario.homoclave,
     numeroControl: trabajo.usuario.numero_control,
     numeroProfesor: trabajo.usuario.numero_profesor,
-    referenciaGenerada: Boolean(trabajo.referencia_pago),
+    referenciaGenerada: Boolean(trabajo.referencia),
   };
 }

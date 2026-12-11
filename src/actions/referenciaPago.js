@@ -7,6 +7,9 @@ import { referenciaPagoSchema } from '@/lib/validation';
 import {
   solicitarReferencia,
   consultarReferencia,
+  validarRespuestaWs,
+  guardarReferencia,
+  resumenReferencia,
   ErrorServicioReferencias,
   mensajeServicioNoDisponible,
 } from '@/lib/referenciaPago';
@@ -49,13 +52,19 @@ export async function generarReferenciaPago(_estadoPrevio, formData) {
     where: { id: data.trabajoId, usuarioId: userId, estado: 'ACEPTADO', convocatoria: { activa: true } },
     select: {
       id: true,
-      referencia_pago: true,
       usuario: {
         select: { rfc: true, homoclave: true, numero_control: true, numero_profesor: true },
       },
     },
   });
   if (!trabajo) return resultadoError('Trabajo no encontrado');
+
+  // Mientras la referencia no venza, se descarga la guardada y no se pide otra al WS
+  const anterior = await consultarReferencia(trabajo.id);
+  if (anterior?.vigente) {
+    const { vencimiento } = resumenReferencia(anterior);
+    return resultadoError(`Ya tienes una referencia vigente hasta el ${vencimiento}. Descárgala desde tu trabajo.`);
+  }
 
   const usuario = trabajo.usuario;
 
@@ -81,33 +90,25 @@ export async function generarReferenciaPago(_estadoPrevio, formData) {
       Object.assign(usuario, faltantes);
     }
 
-    // Se permite generar cuantas referencias haga falta, salvo que la anterior ya esté pagada
-    if (trabajo.referencia_pago) {
-      const anterior = await consultarReferencia(trabajo.referencia_pago, usuario);
-      if (anterior.pagada) return resultadoError('Este trabajo ya está pagado');
-    }
-
     const respuesta = await solicitarReferencia(usuario, {
       requiereFactura,
       tipoUsuario: data.tipoUsuario,
     });
-    // La validación completa de la respuesta llega en la fase de procesamiento
-    if (!respuesta.referencia) throw new ErrorServicioReferencias('sin-referencia');
 
-    await prisma.trabajos.update({
-      where: { id: trabajo.id },
-      data: { referencia_pago: String(respuesta.referencia) },
-    });
+    // Si la anterior venció, se reemplaza aquí; si el WS falló, la anterior se queda como estaba
+    await guardarReferencia(trabajo.id, validarRespuestaWs(respuesta));
   } catch (error) {
     if (error instanceof ErrorServicioReferencias) {
       console.error('[generarReferenciaPago]', error.causa, error.detalle ?? '');
       return resultadoError(mensajeServicioNoDisponible);
     }
     if (error.code === 'P2002') {
-      const target = error.meta?.target;
-      const duplicado = (campo) => target?.includes?.(campo);
-      if (duplicado('numero_control')) return resultadoError('El número de control ya está registrado');
-      if (duplicado('numero_profesor')) return resultadoError('El número de profesor ya está registrado');
+      const target = [].concat(error.meta?.target ?? []).join(',');
+      if (target.includes('numero_control')) return resultadoError('El número de control ya está registrado');
+      if (target.includes('numero_profesor')) return resultadoError('El número de profesor ya está registrado');
+      // Otra solicitud del mismo trabajo se guardó primero (doble clic): se descarga esa
+      if (target.includes('trabajoId')) return resultadoOk('Referencia de pago generada', { trabajoId: trabajo.id });
+      console.error('[generarReferenciaPago] referencia repetida devuelta por el WS');
       return resultadoError('La referencia ya está asignada a otro trabajo');
     }
     console.error('[generarReferenciaPago]', error);

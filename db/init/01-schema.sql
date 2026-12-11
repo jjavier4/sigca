@@ -109,7 +109,6 @@ CREATE TABLE "Trabajos" (
   "nvl_ia"              DOUBLE PRECISION,
   "nvl_plagio"          DOUBLE PRECISION,
   "calificacion_final"  DOUBLE PRECISION,
-  "referencia_pago"     VARCHAR(255) UNIQUE,
   "usuarioId"           VARCHAR(255) NOT NULL,
   "convocatoriaId"      VARCHAR(255) NOT NULL,
   "createdAt"           TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -134,6 +133,26 @@ CREATE TRIGGER trg_trabajos_updated_at
 BEFORE UPDATE ON "Trabajos"
 FOR EACH ROW
 EXECUTE FUNCTION set_updated_at();
+
+-- Tabla: Referencias
+-- Respuesta del WS de referencias de pago; una por trabajo. Se reutiliza mientras no venza.
+CREATE TABLE "Referencias" (
+  "id"           TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  "trabajoId"    TEXT NOT NULL UNIQUE,
+  "referencia"   VARCHAR(64) NOT NULL UNIQUE,
+  "concepto"     VARCHAR(255) NOT NULL,
+  "nombre"       VARCHAR(255) NOT NULL,
+  "monto"        NUMERIC(10,2) NOT NULL,
+  "montoLetra"   VARCHAR(255) NOT NULL,
+  "emision"      DATE NOT NULL,
+  "vencimiento"  DATE NOT NULL,
+  "createdAt"    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT fk_referencias_trabajo
+    FOREIGN KEY ("trabajoId")
+    REFERENCES "Trabajos"("id")
+    ON DELETE CASCADE
+);
 
 -- Tabla: Coautores
 CREATE TABLE "Coautores" (

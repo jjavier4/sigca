@@ -1,6 +1,6 @@
 'use client';
 import React, { useEffect, useId, useRef } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 
 export default function ModalConfirm({
   abierto,
@@ -10,13 +10,16 @@ export default function ModalConfirm({
   textoCancelar = 'Cancelar',
   peligro = true,
   cargando = false,
+  confirmarDeshabilitado = false,
   onConfirmar,
   onCancelar,
+  children,
 }) {
   const idTitulo = useId();
   const idMensaje = useId();
   const botonCancelar = useRef(null);
   const botonConfirmar = useRef(null);
+  const dialogo = useRef(null);
 
   useEffect(() => {
     if (abierto) botonCancelar.current?.focus();
@@ -32,9 +35,10 @@ export default function ModalConfirm({
       }
       if (evento.key !== 'Tab') return;
 
-      const botones = [botonCancelar.current, botonConfirmar.current].filter(
-        (boton) => boton && !boton.disabled
-      );
+      // Incluye los controles extra (children), p. ej. una lista desplegable
+      const botones = Array.from(
+        dialogo.current?.querySelectorAll('button, select, input, textarea') ?? []
+      ).filter((control) => !control.disabled);
       if (botones.length === 0) {
         evento.preventDefault();
         return;
@@ -68,6 +72,7 @@ export default function ModalConfirm({
       }}
     >
       <div
+        ref={dialogo}
         role="dialog"
         aria-modal="true"
         aria-labelledby={idTitulo}
@@ -86,6 +91,7 @@ export default function ModalConfirm({
             <p id={idMensaje} className="mt-2 text-sm text-gray-600">
               {mensaje}
             </p>
+            {children}
           </div>
         </div>
         <div className="mt-6 flex justify-end gap-3">
@@ -101,11 +107,16 @@ export default function ModalConfirm({
           <button
             ref={botonConfirmar}
             type="button"
-            disabled={cargando}
+            disabled={cargando || confirmarDeshabilitado}
             onClick={onConfirmar}
             className={`rounded-lg px-4 py-2 font-semibold text-white transition-colors ${colorConfirmar}`}
           >
-            {cargando ? 'Procesando...' : textoConfirmar}
+            {cargando ?
+              <>
+                <Loader2 size={20} className="inline mr-1 text-white  animate-spin" />
+                Procesando
+              </>
+              : textoConfirmar}
           </button>
         </div>
       </div>
